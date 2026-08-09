@@ -105,6 +105,31 @@
       margin-bottom: 4px;
     }
     .msg-text { white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
+    .msg-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .msg-actions button {
+      min-width: auto;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      background: #2a3a55;
+    }
+    .edit-mode {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #ffb347;
+    }
+    .edit-mode button {
+      min-width: auto;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      background: #3d2a2a;
+      margin-left: 8px;
+    }
+    .composer.editing textarea {
+      border-color: rgba(255, 179, 71, 0.55);
+    }
+    .msg-label { color: var(--muted); font-size: 0.85rem; }
+    .msg-user-id { font-size: 0.72rem; color: var(--muted); }
+    .msg-own-body { margin-top: 4px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
     .composer {
       border-top: 1px solid var(--border);
       padding: 14px;
@@ -196,12 +221,15 @@
       <div class="messages" id="messages"></div>
       <button type="button" class="scroll-pause" id="scrollPauseBtn">⬇️ Нові повідомлення</button>
     </div>
-    <div class="composer">
+    <div class="composer" id="composer">
       <div class="composer-row">
         <textarea id="input" maxlength="300" placeholder="Напиши повідомлення або емодзі..." rows="2"></textarea>
         <button type="button" id="sendBtn">Надіслати</button>
       </div>
       <div class="cooldown" id="cooldown"></div>
+      <div class="edit-mode" id="editModeBar" style="display:none;">
+        ✏️ Редагування · <button type="button" id="cancelEditBtn">Скасувати</button>
+      </div>
     </div>
   </div>
 
@@ -221,6 +249,11 @@
     const connStatus = document.getElementById('connStatus');
     const errorBanner = document.getElementById('errorBanner');
     const scrollPauseBtn = document.getElementById('scrollPauseBtn');
+    const composerEl = document.getElementById('composer');
+    const editModeBar = document.getElementById('editModeBar');
+    const cancelEditBtn = document.getElementById('cancelEditBtn');
+
+    let editingMessageId = null;
 
     let slowModeSeconds = 4;
     let maxMessageLength = 250;
@@ -242,9 +275,68 @@
       div.dataset.id = msg.id;
       const time = new Date(msg.createdAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
       const klass = msg.userClass ? ` · ${msg.userClass} клас` : '';
-      div.innerHTML = `<div class="msg-meta"><b>${escapeHtml(msg.userName)}</b>${klass} · ${time}</div><div class="msg-text">${escapeHtml(msg.text)}</div>`;
+      const edited = msg.editedAt ? ' · <span class="edited-tag">ред.</span>' : '';
+
+      if (self) {
+        div.innerHTML = [
+          `<div class="msg-own-body"><span class="msg-label">Повідомлення:</span> ${escapeHtml(msg.text)}</div>`,
+          `<div class="msg-actions"><button type="button" class="edit-btn">Редагувати</button></div>`,
+        ].join('');
+        div.querySelector('.edit-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          startEditMode(msg);
+        });
+      } else {
+        const userLine = `<div class="msg-user-id">👤 ${escapeHtml(msg.userName)} · ID <code>${escapeHtml(msg.userId)}</code></div>`;
+        div.innerHTML = [
+          `<div class="msg-meta"><b>${escapeHtml(msg.userName)}</b>${klass} · ${time}${edited}</div>`,
+          userLine,
+          `<div class="msg-text">${escapeHtml(msg.text)}</div>`,
+        ].join('');
+      }
+
       messagesEl.appendChild(div);
       if (autoScroll) messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function updateMessageInDom(msg) {
+      const node = messagesEl.querySelector(`[data-id="${msg.id}"]`);
+      if (!node) return;
+      const isSelf = String(msg.userId) === String(userId);
+      if (isSelf) {
+        const body = node.querySelector('.msg-own-body');
+        if (body) {
+          body.innerHTML = `<span class="msg-label">Повідомлення:</span> ${escapeHtml(msg.text)}`;
+        }
+      } else {
+        const textEl = node.querySelector('.msg-text');
+        if (textEl) textEl.textContent = msg.text;
+        const meta = node.querySelector('.msg-meta');
+        if (meta && msg.editedAt && !meta.querySelector('.edited-tag')) {
+          meta.insertAdjacentHTML('beforeend', ' · <span class="edited-tag">ред.</span>');
+        }
+      }
+    }
+
+    function startEditMode(msg) {
+      editingMessageId = msg.id;
+      inputEl.value = msg.text;
+      inputEl.focus();
+      inputEl.setSelectionRange(0, inputEl.value.length);
+      composerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      sendBtn.textContent = 'Зберегти';
+      composerEl.classList.add('editing');
+      editModeBar.style.display = 'block';
+      cooldownEl.textContent = 'Текст скопійовано в поле нижче — зміни і натисни «Зберегти»';
+    }
+
+    function clearEditMode() {
+      editingMessageId = null;
+      inputEl.value = '';
+      sendBtn.textContent = 'Надіслати';
+      composerEl.classList.remove('editing');
+      editModeBar.style.display = 'none';
+      updateCooldownUi();
     }
 
     function escapeHtml(text) {
@@ -300,6 +392,24 @@
       }
       sendBtn.disabled = true;
       try {
+        if (editingMessageId) {
+          const res = await fetch('/global-chat/api/edit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId, token, messageId: editingMessageId, text }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showError(data.message || data.error || 'Помилка редагування');
+            sendBtn.disabled = cooldownLeft > 0;
+            return;
+          }
+          updateMessageInDom(data.message);
+          clearEditMode();
+          sendBtn.disabled = cooldownLeft > 0;
+          return;
+        }
+
         const res = await fetch('/global-chat/api/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -343,6 +453,11 @@
         removeMessage(data.id);
       });
 
+      evtSource.addEventListener('edit', (e) => {
+        const data = JSON.parse(e.data);
+        updateMessageInDom(data);
+      });
+
       evtSource.addEventListener('history', (e) => {
         const data = JSON.parse(e.data);
         messagesEl.innerHTML = '';
@@ -380,7 +495,13 @@
     });
 
     sendBtn.addEventListener('click', sendMessage);
+    cancelEditBtn.addEventListener('click', clearEditMode);
     inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && editingMessageId) {
+        e.preventDefault();
+        clearEditMode();
+        return;
+      }
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         sendMessage();

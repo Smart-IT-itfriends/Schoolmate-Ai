@@ -1,5 +1,6 @@
 require('dotenv').config();
 const fs = require('fs');
+
 const path = require('path');
 const TelegramBot = require('node-telegram-bot-api');
 const config = require('./config');
@@ -1085,7 +1086,7 @@ bot.on('callback_query', async (query) => {
     return;
   }
 
-  if (await globalChatHandler.handleGlobalChatCallback(bot, query, config)) {
+  if (await globalChatHandler.handleGlobalChatCallback(bot, query, config, userStates)) {
     return;
   }
 
@@ -1431,11 +1432,28 @@ bot.on('message', async (msg) => {
     }
   }
 
-  if (!msg.text || msg.text.startsWith('/')) {
+  if (!msg.text) {
     return;
   }
 
   const text = msg.text.trim();
+  const globalChatState = userStates[chatId];
+  const inGlobalChatFlow =
+    globalChatState === 'global_chat' || String(globalChatState || '').startsWith('global_chat_edit:');
+
+  if (session && inGlobalChatFlow && session.step === 'completed') {
+    if (await globalChatHandler.handleGlobalChatMessage(bot, chatId, userId, text, session, msg.from, userStates, config, msg)) {
+      userService.recordMessage(session);
+      saveSession(userId, session);
+      applyInactivityCheck(chatId, userId, session);
+      touchUserActivity(userId, session);
+      return;
+    }
+  }
+
+  if (text.startsWith('/')) {
+    return;
+  }
 
   if (!session) {
     bot.sendMessage(chatId, 'Натисни /start, щоб почати.');
@@ -1548,10 +1566,6 @@ bot.on('message', async (msg) => {
       return;
     }
     await globalChatHandler.enterGlobalChat(bot, chatId, userId, session, msg.from, userStates, config);
-    return;
-  }
-
-  if (await globalChatHandler.handleGlobalChatMessage(bot, chatId, userId, text, session, msg.from, userStates, config)) {
     return;
   }
 
@@ -1917,6 +1931,7 @@ async function startBot() {
     { command: 'ban', description: 'Заблокувати користувача' },
     { command: 'unban', description: 'Розблокувати користувача' },
     { command: 'global_chat', description: 'Глобальний чат з онлайн-користувачами' },
+    { command: 'edit', description: 'Редагувати своє повідомлення в глобальному чаті (новий текст бачать усі)' },
     { command: 'chat', description: 'Приватний чат 1-на-1 через бота' },
     { command: 'endchat', description: 'Завершити приватний діалог' },
     { command: 'roulette', description: 'Рулетка XP — ставка та випадковий результат' },
@@ -1933,6 +1948,9 @@ async function startBot() {
   globalChatService.init(config);
   globalChatService.setBroadcastHandler((message, senderUserId) => {
     globalChatHandler.broadcastToOnline(bot, message, senderUserId, config);
+  });
+  globalChatService.setEditBroadcastHandler((message) => {
+    globalChatHandler.broadcastEditToEveryone(bot, message, config);
   });
   createGlobalChatServer(config, Number(process.env.GLOBAL_CHAT_PORT || config.globalChat.port || 3002));
 

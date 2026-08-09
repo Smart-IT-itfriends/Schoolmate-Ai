@@ -24,6 +24,7 @@ const deliveries = new Map();
 let configRef = null;
 let rateLimiter = null;
 let onMessageBroadcast = null;
+let onMessageEditBroadcast = null;
 
 function init(config) {
   configRef = config;
@@ -32,6 +33,10 @@ function init(config) {
 
 function setBroadcastHandler(handler) {
   onMessageBroadcast = handler;
+}
+
+function setEditBroadcastHandler(handler) {
+  onMessageEditBroadcast = handler;
 }
 
 function getOnlineTimeoutMs() {
@@ -107,8 +112,17 @@ function formatPublicMessage(message) {
     userName: message.userName,
     userClass: message.userClass || null,
     text: message.text,
+    editedText: message.editedText || null,
+    editedAt: message.editedAt || null,
     createdAt: message.createdAt,
   };
+}
+
+function getMessageTextForViewer(message) {
+  if (!message) {
+    return '';
+  }
+  return message.text;
 }
 
 function addMessage(userId, profile, text, config) {
@@ -170,6 +184,60 @@ function addMessage(userId, profile, text, config) {
   return { ok: true, message: publicMessage };
 }
 
+function setAuthorDelivery(messageId, chatId, telegramMessageId) {
+  const store = loadPersistedStore();
+  const message = store.messages.find((item) => item.id === messageId);
+  if (!message) {
+    return false;
+  }
+  message.authorChatId = Number(chatId);
+  message.authorTelegramMessageId = telegramMessageId;
+  savePersistedStore(store);
+  return true;
+}
+
+function getMessageById(messageId) {
+  const store = loadPersistedStore();
+  return store.messages.find((item) => item.id === messageId && !item.deleted) || null;
+}
+
+function editMessage(messageId, userId, text, config) {
+  const normalizedId = String(messageId || '').trim().replace(/^#/, '');
+  if (!normalizedId) {
+    return { ok: false, error: { code: 'invalid_id', message: 'Невірний ID повідомлення.' } };
+  }
+
+  const store = loadPersistedStore();
+  const message = store.messages.find((item) => item.id === normalizedId && !item.deleted);
+  if (!message) {
+    return { ok: false, error: { code: 'not_found', message: 'Повідомлення не знайдено.' } };
+  }
+
+  if (String(message.userId) !== String(userId)) {
+    return {
+      ok: false,
+      error: { code: 'forbidden', message: 'Редагувати можна лише власні повідомлення.' },
+    };
+  }
+
+  const validation = validateMessage(text, config || configRef || {});
+  if (!validation.ok) {
+    return { ok: false, error: validation };
+  }
+
+  message.text = validation.text;
+  message.editedAt = new Date().toISOString();
+  savePersistedStore(store);
+
+  const publicMessage = formatPublicMessage(message);
+  pubsub.emit('broadcast', { type: 'edit', payload: publicMessage });
+  if (onMessageEditBroadcast) {
+    onMessageEditBroadcast(publicMessage);
+  }
+
+  return { ok: true, message: publicMessage };
+}
+
 function deleteMessage(messageId, actorId) {
   const store = loadPersistedStore();
   const message = store.messages.find((item) => item.id === messageId);
@@ -223,6 +291,7 @@ function emitHeartbeat() {
 module.exports = {
   init,
   setBroadcastHandler,
+  setEditBroadcastHandler,
   touchPresence,
   leavePresence,
   cleanupPresence,
@@ -230,6 +299,10 @@ module.exports = {
   getOnlineCount,
   getHistory,
   addMessage,
+  editMessage,
+  setAuthorDelivery,
+  getMessageById,
+  getMessageTextForViewer,
   deleteMessage,
   muteUser,
   unmuteUser,

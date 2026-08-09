@@ -38,17 +38,19 @@ function buildProfile(session, user) {
   };
 }
 
-function formatHistoryLine(message) {
+function formatHistoryLine(message, viewerUserId) {
   const klass = message.userClass ? ` (${message.userClass} клас)` : '';
-  return `<b>${escapeHtml(message.userName)}</b>${klass} · ${formatTime(message.createdAt)}\n${escapeHtml(message.text)}\n<code>#${message.id}</code>`;
+  const body = globalChatService.getMessageTextForViewer(message);
+  const editedMark = message.editedAt ? ' <i>(ред.)</i>' : '';
+  return `<b>${escapeHtml(message.userName)}</b>${klass} · ${formatTime(message.createdAt)}${editedMark}\n${escapeHtml(body)}\n<code>#${message.id}</code>`;
 }
 
-function buildHistoryBlock(messages, onlineCount) {
+function buildHistoryBlock(messages, onlineCount, viewerUserId) {
   if (!messages.length) {
     return '📭 Поки що немає повідомлень. Напиши перше!';
   }
 
-  return messages.map(formatHistoryLine).join('\n\n');
+  return messages.map((m) => formatHistoryLine(m, viewerUserId)).join('\n\n');
 }
 
 function getWebChatUrl(userId, config) {
@@ -67,6 +69,10 @@ function isLeaveGlobalChatText(text) {
 
 function isRefreshOnlineText(text) {
   return text === '🔄 Оновити онлайн';
+}
+
+function isCancelEditText(text) {
+  return text === '❌ Скасувати редагування';
 }
 
 function isReportText(text) {
@@ -90,9 +96,10 @@ async function enterGlobalChat(bot, chatId, userId, session, user, userStates, c
     `⏱ Slowmode: <b>${slowMode} с</b> · max <b>${maxLen}</b> символів`,
     '',
     '<b>Останні повідомлення:</b>',
-    buildHistoryBlock(history, online),
+    buildHistoryBlock(history, online, userId),
     '',
     'Надішли текст або емодзі — його побачать усі онлайн.',
+    'Після відправки з’явиться «Повідомлення: …» і кнопка «Редагувати».',
     `<i>Веб-версія:</i> ${webUrl}`,
   ].join('\n');
 
@@ -109,7 +116,7 @@ function leaveGlobalChat(bot, chatId, userId, userStates) {
 }
 
 function clearGlobalChatState(chatId, userId, userStates) {
-  if (userStates[chatId] === 'global_chat') {
+  if (userStates[chatId] === 'global_chat' || String(userStates[chatId] || '').startsWith('global_chat_edit:')) {
     delete userStates[chatId];
     if (userId) {
       globalChatService.leavePresence(userId);
@@ -117,15 +124,126 @@ function clearGlobalChatState(chatId, userId, userStates) {
   }
 }
 
+function buildEditButtonKeyboard(messageId) {
+  return {
+    reply_markup: {
+      inline_keyboard: [[{ text: 'Редагувати', callback_data: `gchat:edit:${messageId}` }]],
+    },
+  };
+}
+
+const globalChatEditKeyboard = {
+  reply_markup: {
+    keyboard: [['❌ Скасувати редагування']],
+    resize_keyboard: true,
+  },
+};
+
+function formatAuthorPostMessage(message, profile, onlineCount) {
+  const editedMark = message.editedAt ? ' <i>(ред.)</i>' : '';
+  return [
+    `Повідомлення:${editedMark} ${escapeHtml(message.text)}`,
+    `<code>#${message.id}</code> · 🟢 ${onlineCount} онлайн`,
+  ].join('\n');
+}
+
+async function sendAuthorPostCard(bot, chatId, userId, message, profile, config) {
+  const online = globalChatService.getOnlineCount();
+  const text = formatAuthorPostMessage(message, profile, online);
+  const sent = await bot.sendMessage(chatId, text, {
+    parse_mode: 'HTML',
+    ...buildEditButtonKeyboard(message.id),
+  });
+  globalChatService.setAuthorDelivery(message.id, chatId, sent.message_id);
+  return sent;
+}
+
+async function refreshAuthorPostCard(bot, messageId, userId, profile, config) {
+  const message = globalChatService.getMessageById(messageId);
+  if (!message || String(message.userId) !== String(userId)) {
+    return;
+  }
+  if (!message.authorChatId || !message.authorTelegramMessageId) {
+    return;
+  }
+  const online = globalChatService.getOnlineCount();
+  const text = formatAuthorPostMessage(message, profile, online);
+  try {
+    await bot.editMessageText(text, {
+      chat_id: message.authorChatId,
+      message_id: message.authorTelegramMessageId,
+      parse_mode: 'HTML',
+      ...buildEditButtonKeyboard(message.id),
+    });
+  } catch {
+    await sendAuthorPostCard(bot, message.authorChatId, userId, message, profile, config);
+  }
+}
+
+async function applyGlobalChatEdit(bot, chatId, userId, messageId, newText, session, user, userStates, config) {
+  const result = globalChatService.editMessage(messageId, userId, newText, config);
+  if (!result.ok) {
+    await bot.sendMessage(chatId, result.error.message || config.messages.globalChatEditFailed, {
+      parse_mode: 'HTML',
+      ...globalChatKeyboard,
+    });
+    return false;
+  }
+
+  userStates[chatId] = 'global_chat';
+  await bot.sendMessage(chatId, config.messages.globalChatEditSuccess, {
+    parse_mode: 'HTML',
+    ...globalChatKeyboard,
+  });
+  return true;
+}
+
 function formatLiveMessage(message, onlineCount) {
   const klass = message.userClass ? ` (${message.userClass} клас)` : '';
+  const header = message.editedAt ? '💬 <b>Глобальний чат</b> · <i>ред.</i>' : '💬 <b>Нове в глобальному чаті</b>';
   return [
-    '💬 <b>Нове в глобальному чаті</b>',
+    header,
     `<b>${escapeHtml(message.userName)}</b>${klass} · ${formatTime(message.createdAt)}`,
+    `🆔 <code>${escapeHtml(String(message.userId))}</code>`,
     escapeHtml(message.text),
     '',
     `🟢 Онлайн: ${onlineCount} · <code>#${message.id}</code>`,
   ].join('\n');
+}
+
+async function broadcastEditToEveryone(bot, message, config) {
+  const onlineCount = globalChatService.getOnlineCount();
+  const text = formatLiveMessage(message, onlineCount);
+  const deliveryList = globalChatService.getDeliveries(message.id);
+
+  await Promise.allSettled(
+    deliveryList.map(async (item) => {
+      try {
+        await bot.editMessageText(text, {
+          chat_id: item.userId,
+          message_id: item.telegramMessageId,
+          parse_mode: 'HTML',
+        });
+      } catch {
+        // ignore stale deliveries
+      }
+    })
+  );
+
+  const stored = globalChatService.getMessageById(message.id);
+  if (stored?.authorChatId && stored?.authorTelegramMessageId) {
+    const profile = { name: message.userName, class: message.userClass };
+    try {
+      await bot.editMessageText(formatAuthorPostMessage(message, profile, onlineCount), {
+        chat_id: stored.authorChatId,
+        message_id: stored.authorTelegramMessageId,
+        parse_mode: 'HTML',
+        ...buildEditButtonKeyboard(message.id),
+      });
+    } catch {
+      // ignore
+    }
+  }
 }
 
 async function broadcastToOnline(bot, message, senderUserId, config) {
@@ -153,13 +271,65 @@ async function broadcastToOnline(bot, message, senderUserId, config) {
   await Promise.allSettled(sendTasks);
 }
 
-async function handleGlobalChatMessage(bot, chatId, userId, text, session, user, userStates, config) {
-  if (userStates[chatId] !== 'global_chat') {
+async function handleGlobalChatMessage(bot, chatId, userId, text, session, user, userStates, config, msg) {
+  if (userStates[chatId] !== 'global_chat' && !String(userStates[chatId] || '').startsWith('global_chat_edit:')) {
     return false;
   }
 
   const profile = buildProfile(session, user);
   globalChatService.touchPresence(userId, chatId, profile);
+
+  const editState = userStates[chatId];
+  if (String(editState || '').startsWith('global_chat_edit:')) {
+    const messageId = editState.split(':')[1];
+    if (isLeaveGlobalChatText(text) || isCancelEditText(text)) {
+      userStates[chatId] = 'global_chat';
+      await bot.sendMessage(chatId, '❌ Редагування скасовано.', globalChatKeyboard);
+      return true;
+    }
+    await applyGlobalChatEdit(bot, chatId, userId, messageId, text, session, user, userStates, config);
+    return true;
+  }
+
+  if (text.startsWith('/edit ') || text === '/edit') {
+    let messageId = null;
+    let newText = '';
+
+    const inline = text.match(/^\/edit\s+(m_[a-z0-9]+)\s+([\s\S]+)$/i);
+    if (inline) {
+      messageId = inline[1];
+      newText = inline[2].trim();
+    } else if (msg?.reply_to_message?.text) {
+      const idMatch = msg.reply_to_message.text.match(/#(m_[a-z0-9]+)/i);
+      if (idMatch) {
+        messageId = idMatch[1];
+        newText = text.replace(/^\/edit\s*/i, '').trim();
+      }
+    }
+
+    if (!messageId || !newText) {
+      await bot.sendMessage(chatId, config.messages.globalChatEditHint, {
+        parse_mode: 'HTML',
+        ...globalChatKeyboard,
+      });
+      return true;
+    }
+
+    const result = globalChatService.editMessage(messageId, userId, newText, config);
+    if (!result.ok) {
+      await bot.sendMessage(chatId, result.error.message || config.messages.globalChatEditFailed, {
+        parse_mode: 'HTML',
+        ...globalChatKeyboard,
+      });
+      return true;
+    }
+
+    await bot.sendMessage(chatId, config.messages.globalChatEditSuccess, {
+      parse_mode: 'HTML',
+      ...globalChatKeyboard,
+    });
+    return true;
+  }
 
   if (isLeaveGlobalChatText(text)) {
     leaveGlobalChat(bot, chatId, userId, userStates);
@@ -205,7 +375,7 @@ async function handleGlobalChatMessage(bot, chatId, userId, text, session, user,
   }
 
   const online = globalChatService.getOnlineCount();
-  await bot.sendMessage(chatId, `✅ Надіслано · 🟢 Онлайн: ${online}`, globalChatKeyboard);
+  await sendAuthorPostCard(bot, chatId, userId, result.message, profile, config);
   return true;
 }
 
@@ -227,7 +397,7 @@ async function deleteMessageForEveryone(bot, messageId, actor) {
   return deleted;
 }
 
-async function handleGlobalChatCallback(bot, query, config) {
+async function handleGlobalChatCallback(bot, query, config, userStates) {
   const data = String(query.data || '');
   if (!data.startsWith('gchat:')) {
     return false;
@@ -235,16 +405,48 @@ async function handleGlobalChatCallback(bot, query, config) {
 
   const user = query.from;
   const chatId = query.message?.chat?.id || user.id;
+  const parts = data.split(':');
+  const action = parts[1];
+  const target = parts[2];
+  const extra = parts[3];
+
+  if (action === 'edit' && target) {
+    const message = globalChatService.getMessageById(target);
+    if (!message) {
+      await bot.answerCallbackQuery(query.id, { text: 'Повідомлення не знайдено', show_alert: true });
+      return true;
+    }
+    if (String(message.userId) !== String(user.id)) {
+      await bot.answerCallbackQuery(query.id, {
+        text: 'Редагувати можна лише свої повідомлення',
+        show_alert: true,
+      });
+      return true;
+    }
+
+    if (userStates) {
+      userStates[chatId] = `global_chat_edit:${target}`;
+    }
+    await bot.answerCallbackQuery(query.id);
+    const placeholder = String(message.text || '').slice(0, 64);
+    await bot.sendMessage(chatId, `Повідомлення: ${message.text}`, {
+      reply_markup: {
+        force_reply: true,
+        input_field_placeholder: placeholder || 'Новий текст',
+        selective: true,
+      },
+    });
+    await bot.sendMessage(chatId, config.messages.globalChatEditPrompt, {
+      parse_mode: 'HTML',
+      ...globalChatEditKeyboard,
+    });
+    return true;
+  }
 
   if (!adminService.isAdminUser(user)) {
     await bot.answerCallbackQuery(query.id, { text: config.messages.adminAccessDenied, show_alert: true });
     return true;
   }
-
-  const parts = data.split(':');
-  const action = parts[1];
-  const target = parts[2];
-  const extra = parts[3];
 
   if (action === 'del' && target) {
     await deleteMessageForEveryone(bot, target, user);
@@ -354,4 +556,5 @@ module.exports = {
   handleChatUnmuteCommand,
   handleChatDeleteCommand,
   broadcastToOnline,
+  broadcastEditToEveryone,
 };

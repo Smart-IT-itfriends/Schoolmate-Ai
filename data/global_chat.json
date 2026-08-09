@@ -116,6 +116,60 @@
       "text": "привіт",
       "createdAt": "2026-08-04T12:33:04.771Z",
       "deleted": false
+    },
+    {
+      "id": "m_mslzex274d7c",
+      "userId": "8759683710",
+      "userName": "Максим",
+      "userClass": 5,
+      "text": "привіт",
+      "createdAt": "2026-08-09T15:53:07.807Z",
+      "deleted": false
+    },
+    {
+      "id": "m_mslzg6vc27cb",
+      "userId": "8759683710",
+      "userName": "Максим",
+      "userClass": 5,
+      "text": "як справи?",
+      "createdAt": "2026-08-09T15:54:07.176Z",
+      "deleted": false
+    },
+    {
+      "id": "m_mslzo2j78dd0",
+      "userId": "8759683710",
+      "userName": "Максим",
+      "userClass": 5,
+      "text": "пограємо в дуєль знань?",
+      "createdAt": "2026-08-09T16:00:14.804Z",
+      "deleted": false,
+      "authorChatId": 8759683710,
+      "authorTelegramMessageId": 2046,
+      "editedText": "привіт",
+      "editedAt": "2026-08-09T16:00:36.703Z"
+    },
+    {
+      "id": "m_msm05c851efe",
+      "userId": "8759683710",
+      "userName": "Максим",
+      "userClass": 5,
+      "text": "привіт",
+      "createdAt": "2026-08-09T16:13:40.518Z",
+      "deleted": false,
+      "authorChatId": 8759683710,
+      "authorTelegramMessageId": 2059
+    },
+    {
+      "id": "m_msm0ink47d5f",
+      "userId": "8759683710",
+      "userName": "Максим",
+      "userClass": 5,
+      "text": "Привіт!",
+      "createdAt": "2026-08-09T16:24:01.733Z",
+      "deleted": false,
+      "authorChatId": 8759683710,
+      "authorTelegramMessageId": 2089,
+      "editedAt": "2026-08-09T16:24:35.652Z"
     }
   ],
   "mutes": [],

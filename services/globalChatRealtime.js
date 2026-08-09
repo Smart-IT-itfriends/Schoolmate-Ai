@@ -155,6 +155,39 @@ function createGlobalChatServer(config, port = 3002) {
         return;
       }
 
+      if (req.method === 'POST' && url.pathname === '/global-chat/api/edit') {
+        const raw = await readBody(req);
+        let body = {};
+        try {
+          body = JSON.parse(raw || '{}');
+        } catch {
+          sendJson(res, 400, { error: 'Invalid JSON' });
+          return;
+        }
+
+        const userId = body.userId;
+        const token = body.token;
+        const messageId = body.messageId;
+        const text = body.text;
+
+        if (!verifyWebTokenSafe(userId, token)) {
+          sendJson(res, 401, { error: 'Unauthorized' });
+          return;
+        }
+
+        const result = globalChatService.editMessage(messageId, userId, text, config);
+        if (!result.ok) {
+          sendJson(res, 400, {
+            error: result.error.code,
+            message: result.error.message,
+          });
+          return;
+        }
+
+        sendJson(res, 200, { ok: true, message: result.message });
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/global-chat/api/send') {
         const raw = await readBody(req);
         let body = {};
