@@ -32,6 +32,7 @@ const premiumService = require('./services/premiumService');
 const leaderboardService = require('./services/leaderboardService');
 const rankService = require('./services/rankService');
 const levelUpHandler = require('./events/levelUpHandler');
+const botAnimationService = require('./services/botAnimationService');
 const { matchesMenuText } = require('./services/menuText');
 const token = process.env.TELEGRAM_TOKEN || process.env.BOT_TOKEN;
 
@@ -1349,7 +1350,7 @@ async function handlePrivateChatRelayMessage(msg, session) {
       await privateChatHandler.reportPartner(bot, chatId, userId, userStates, config);
       return true;
     }
-    const relay = await privateChatHandler.relayToPartner(bot, msg, session, config);
+    const relay = await privateChatHandler.relayToPartner(bot, msg, session, config, userStates);
     if (relay.handled) {
       userService.recordMessage(session);
       saveSession(userId, session);
@@ -1936,6 +1937,10 @@ async function startBot() {
   createGlobalChatServer(config, Number(process.env.GLOBAL_CHAT_PORT || config.globalChat.port || 3002));
 
   console.log('🤖 Schoolmate AI Bot запущений і готовий до роботи...');
+
+  botAnimationService.warmUpAnimationCache(bot, config).catch((err) => {
+    console.warn('Animation cache warmup skipped:', err.message || err);
+  });
 }
 
 startBot().catch((error) => {

@@ -1,0 +1,17 @@
+{
+  "privateChatSearch": {
+    "type": "animation",
+    "fileId": null,
+    "sourceUrl": "https://media.giphy.com/media/3o7aD2saalBwwftBIY/giphy.gif"
+  },
+  "privateChatMatched": {
+    "type": "animation",
+    "fileId": null,
+    "sourceUrl": "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif"
+  },
+  "levelUp": {
+    "type": "animation",
+    "fileId": null,
+    "sourceUrl": "https://media.giphy.com/media/5GoVLqeAFoRgPGwj1q/giphy.gif"
+  }
+}

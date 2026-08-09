@@ -1,6 +1,14 @@
 const privateChatStore = require('../services/privateChatStore');
 const adminService = require('../services/adminService');
 const userService = require('../services/userService');
+const botAnimationService = require('../services/botAnimationService');
+const {
+  checkMediaRateLimit,
+  checkMediaSize,
+  isHeavyAnimatedMessage,
+  sendPartnerChatAction,
+  relayByMessageType,
+} = require('../services/privateChatMediaRelay');
 const { mainKeyboard } = require('../keyboards');
 
 const END_CHAT_TEXT = '🛑 Завершити чат';
@@ -23,6 +31,7 @@ const searchKeyboard = {
 };
 
 const matchmakingTimers = new Map();
+const searchAnimationMessageIds = new Map();
 
 function escapeHtml(text) {
   return String(text || '')
@@ -57,7 +66,46 @@ function getMediaPrefs(session, config) {
   return {
     allowStickers: prefs.allowStickers !== false && defaults.allowStickers !== false,
     allowVoice: prefs.allowVoice !== false && defaults.allowVoice !== false,
+    allowAnimations: prefs.allowAnimations !== false && defaults.allowAnimations !== false,
   };
+}
+
+async function clearSearchAnimation(bot, userId, chatId) {
+  const key = String(userId);
+  const messageId = searchAnimationMessageIds.get(key);
+  searchAnimationMessageIds.delete(key);
+  if (messageId && chatId) {
+    try {
+      await bot.deleteMessage(chatId, messageId);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function sendSearchAnimation(bot, chatId, userId, config) {
+  await clearSearchAnimation(bot, userId, chatId);
+  try {
+    await bot.sendChatAction(chatId, 'typing').catch(() => {});
+    const sent = await botAnimationService.sendSystemAnimation(bot, chatId, 'privateChatSearch', config, {
+      caption: config.messages.privateChatSearchingAnimationCaption,
+    });
+    if (sent?.message_id) {
+      searchAnimationMessageIds.set(String(userId), sent.message_id);
+    }
+  } catch (err) {
+    console.warn('Private chat search animation failed:', err.message || err);
+  }
+}
+
+async function sendMatchAnimation(bot, chatId, config) {
+  try {
+    await botAnimationService.sendSystemAnimation(bot, chatId, 'privateChatMatched', config, {
+      caption: config.messages.privateChatMatchedAnimationCaption,
+    });
+  } catch (err) {
+    console.warn('Private chat match animation failed:', err.message || err);
+  }
 }
 
 function isPrivateChatState(state) {
@@ -94,6 +142,12 @@ async function notifyAdmins(bot, config, html) {
 async function activateChat(bot, chat, userStates, config, initiatorUserId) {
   userStates[chat.userAChatId] = 'private_chat';
   userStates[chat.userBChatId] = 'private_chat';
+
+  await clearSearchAnimation(bot, chat.userAId, chat.userAChatId);
+  await clearSearchAnimation(bot, chat.userBId, chat.userBChatId);
+
+  await sendMatchAnimation(bot, chat.userAChatId, config);
+  await sendMatchAnimation(bot, chat.userBChatId, config);
 
   const msgA =
     String(chat.userAId) === String(initiatorUserId)
@@ -194,6 +248,8 @@ async function startRandomSearch(bot, chatId, userId, session, userStates, confi
   });
   userStates[chatId] = 'private_chat_searching';
 
+  await sendSearchAnimation(bot, chatId, userId, config);
+
   await bot.sendMessage(chatId, config.messages.privateChatSearching, {
     parse_mode: 'HTML',
     ...searchKeyboard,
@@ -278,6 +334,7 @@ async function startChatWithPartner(bot, chatId, userId, session, userStates, co
 async function cancelSearch(bot, chatId, userId, userStates, config) {
   privateChatStore.removeFromPool(userId);
   clearMatchmakingTimer(userId);
+  await clearSearchAnimation(bot, userId, chatId);
   if (userStates[chatId] === 'private_chat_searching') {
     delete userStates[chatId];
   }
@@ -340,13 +397,16 @@ function isAllowedMedia(msg, session, config) {
   if (type === 'sticker' && !prefs.allowStickers) {
     return { ok: false, reason: config.messages.privateChatStickersDisabled };
   }
+  if (type === 'animation' && !prefs.allowAnimations) {
+    return { ok: false, reason: config.messages.privateChatAnimationsDisabled };
+  }
   if ((type === 'voice' || type === 'video_note') && !prefs.allowVoice) {
     return { ok: false, reason: config.messages.privateChatVoiceDisabled };
   }
   return { ok: true };
 }
 
-async function relayToPartner(bot, msg, session, config) {
+async function relayToPartner(bot, msg, session, config, userStates) {
   const userId = msg.from.id;
   const chatId = msg.chat.id;
   const activeChat = privateChatStore.findActiveChatForUser(userId);
@@ -365,8 +425,32 @@ async function relayToPartner(bot, msg, session, config) {
     return { handled: true, ok: true };
   }
 
+  if (isHeavyAnimatedMessage(msg)) {
+    const sizeCheck = checkMediaSize(msg, config);
+    if (!sizeCheck.ok) {
+      const maxMb = (sizeCheck.maxBytes / (1024 * 1024)).toFixed(1);
+      await bot.sendMessage(
+        chatId,
+        config.messages.privateChatAnimationTooLarge.replace('{maxMb}', maxMb),
+        { parse_mode: 'HTML', ...privateChatKeyboard }
+      );
+      return { handled: true, ok: true };
+    }
+
+    const rate = checkMediaRateLimit(userId, config);
+    if (!rate.allowed) {
+      await bot.sendMessage(
+        chatId,
+        config.messages.privateChatMediaRateLimit.replace('{seconds}', String(rate.retryAfterSec || 3)),
+        { parse_mode: 'HTML', ...privateChatKeyboard }
+      );
+      return { handled: true, ok: true };
+    }
+  }
+
   try {
-    await bot.copyMessage(partner.chatId, chatId, msg.message_id);
+    await sendPartnerChatAction(bot, partner.chatId, msg);
+    await relayByMessageType(bot, partner.chatId, msg);
     privateChatStore.appendMessageLog(activeChat.id, {
       fromUserId: userId,
       messageType: getMessageType(msg),
@@ -375,29 +459,41 @@ async function relayToPartner(bot, msg, session, config) {
     return { handled: true, ok: true };
   } catch (err) {
     try {
-      await bot.forwardMessage(partner.chatId, chatId, msg.message_id);
+      await bot.copyMessage(partner.chatId, chatId, msg.message_id);
       privateChatStore.appendMessageLog(activeChat.id, {
         fromUserId: userId,
         messageType: getMessageType(msg),
         preview: getMessagePreview(msg),
       });
       return { handled: true, ok: true };
-    } catch (err2) {
-      console.error('Private chat relay failed:', err2.message || err2);
-      if (err2.response?.body?.error_code === 403) {
-        privateChatStore.endChat(activeChat.id, 'partner_blocked_bot');
-        delete userStates[chatId];
-        await bot.sendMessage(chatId, config.messages.privateChatPartnerLeft, {
+    } catch (errCopy) {
+      try {
+        await bot.forwardMessage(partner.chatId, chatId, msg.message_id);
+        privateChatStore.appendMessageLog(activeChat.id, {
+          fromUserId: userId,
+          messageType: getMessageType(msg),
+          preview: getMessagePreview(msg),
+        });
+        return { handled: true, ok: true };
+      } catch (err2) {
+        console.error('Private chat relay failed:', err2.message || err2);
+        if (err2.response?.body?.error_code === 403) {
+          privateChatStore.endChat(activeChat.id, 'partner_blocked_bot');
+          if (userStates) {
+            delete userStates[chatId];
+          }
+          await bot.sendMessage(chatId, config.messages.privateChatPartnerLeft, {
+            parse_mode: 'HTML',
+            ...mainKeyboard,
+          });
+          return { handled: true, ok: false };
+        }
+        await bot.sendMessage(chatId, config.messages.privateChatRelayFailed, {
           parse_mode: 'HTML',
-          ...mainKeyboard,
+          ...privateChatKeyboard,
         });
         return { handled: true, ok: false };
       }
-      await bot.sendMessage(chatId, config.messages.privateChatRelayFailed, {
-        parse_mode: 'HTML',
-        ...privateChatKeyboard,
-      });
-      return { handled: true, ok: false };
     }
   }
 }

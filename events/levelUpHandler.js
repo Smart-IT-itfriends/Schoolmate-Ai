@@ -1,4 +1,5 @@
 const rankService = require('../services/rankService');
+const botAnimationService = require('../services/botAnimationService');
 
 const pending = new Map();
 const DEBOUNCE_MS = 2000;
@@ -42,6 +43,13 @@ function queueLevelUp(bot, userId, fromLevel, toLevel, session, config) {
     timer: setTimeout(async () => {
       pending.delete(key);
       const message = buildLevelUpMessage(session, entry.fromLevel, entry.toLevel, config);
+      try {
+        await botAnimationService.sendSystemAnimation(bot, Number(userId), 'levelUp', config, {
+          caption: `🎉 Новий рівень: ${entry.toLevel}!`,
+        });
+      } catch (err) {
+        console.warn('Level up animation failed:', err.message || err);
+      }
       try {
         await bot.sendMessage(Number(userId), message, { parse_mode: 'HTML' });
       } catch (err) {
