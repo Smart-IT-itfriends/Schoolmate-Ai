@@ -12,7 +12,10 @@ test('support knowledge includes roulette, daily spin and global chat', () => {
   assert.match(knowledge, /\/daily_spin/);
   assert.match(knowledge, /\/roulette/);
   assert.match(knowledge, /\/global_chat/);
-  assert.match(knowledge, /ОКРЕМА функція/);
+  assert.match(knowledge, /ОКРЕМА/);
+  assert.match(knowledge, /Редагувати/);
+  assert.match(knowledge, /Приватний чат/);
+  assert.match(knowledge, /Шпаргалк/);
 });
 
 test('support knowledge includes rank system', () => {
