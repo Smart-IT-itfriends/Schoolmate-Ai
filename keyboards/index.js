@@ -30,7 +30,7 @@ const rewardsKeyboard = {
   reply_markup: {
     keyboard: [
       ['🎁 Забрати нагороду', '🎡 Щоденна рулетка', '⭐ Premium'],
-      ['🏆 Лідерборд', '⬅️ Назад'],
+      ['🛒 Магазин XP', '🏆 Лідерборд', '⬅️ Назад'],
     ],
     resize_keyboard: true,
     one_time_keyboard: false,

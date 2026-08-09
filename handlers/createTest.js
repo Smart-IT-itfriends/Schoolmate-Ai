@@ -6,6 +6,7 @@ const userService = require('../services/userService');
 const leaderboardService = require('../services/leaderboardService');
 const rankService = require('../services/rankService');
 const questHandler = require('./quests');
+const xpShopService = require('../services/xpShopService');
 
 const OPTION_LABELS = ['А', 'Б', 'В', 'Г', 'Д', 'Е'];
 const ALLOWED_COUNTS = [3, 5, 7, 10];
@@ -83,21 +84,36 @@ function buildDifficultyKeyboard() {
   };
 }
 
-function buildAnswerKeyboard(questionIndex, optionsLength) {
+function buildAnswerKeyboard(questionIndex, optionsLength, opts = {}) {
+  const { hintAvailable = false, visibleIndices = null } = opts;
+  const indices =
+    visibleIndices || Array.from({ length: optionsLength }, (_, i) => i);
   const rows = [];
   const row = [];
 
-  for (let i = 0; i < optionsLength; i += 1) {
+  indices.forEach((origIdx) => {
     row.push({
-      text: OPTION_LABELS[i] || String(i + 1),
-      callback_data: `quiz_ans:${questionIndex}:${i}`,
+      text: OPTION_LABELS[origIdx] || String(origIdx + 1),
+      callback_data: `quiz_ans:${questionIndex}:${origIdx}`,
     });
-  }
+  });
 
   rows.push(row);
+  if (hintAvailable && !visibleIndices) {
+    rows.push([{ text: '💡 Підказка', callback_data: `quiz_hint:${questionIndex}` }]);
+  }
   rows.push([{ text: '⏹ Зупинити тест', callback_data: 'quiz_stop' }]);
 
   return { inline_keyboard: rows };
+}
+
+function pickHintVisibleIndices(question) {
+  const wrong = question.options
+    .map((_, i) => i)
+    .filter((i) => i !== question.correctIndex);
+  const shuffled = wrong.sort(() => Math.random() - 0.5);
+  const hide = new Set(shuffled.slice(0, Math.min(2, shuffled.length)));
+  return question.options.map((_, i) => i).filter((i) => !hide.has(i));
 }
 
 function extractJson(text) {
@@ -205,15 +221,17 @@ async function generateQuizFromAi({ subject, grade, material, questionCount, dif
   return normalizeQuestions(parsed.questions, questionCount);
 }
 
-function formatQuestionMessage(quiz, index) {
+function formatQuestionMessage(quiz, index, session) {
   const question = quiz.questions[index];
   const total = quiz.questions.length;
+  const badge = xpShopService.getProfileBadge(session);
+  const badgePrefix = badge ? `${badge} ` : '';
   const optionsText = question.options
     .map((opt, i) => `<b>${OPTION_LABELS[i] || i + 1}.</b> ${escapeHtml(opt)}`)
     .join('\n');
 
   return [
-    `🧠 <b>Тест</b> — запитання ${index + 1}/${total}`,
+    `${badgePrefix}🧠 <b>Тест</b> — запитання ${index + 1}/${total}`,
     quiz.subject ? `Предмет: <b>${escapeHtml(quiz.subject)}</b>` : null,
     '',
     escapeHtml(question.question),
@@ -224,13 +242,19 @@ function formatQuestionMessage(quiz, index) {
     .join('\n');
 }
 
-async function sendCurrentQuestion(bot, chatId, quiz) {
+async function sendCurrentQuestion(bot, chatId, quiz, session, visibleIndices = null) {
   const index = quiz.currentIndex;
   quiz.answered = false;
 
-  await bot.sendMessage(chatId, formatQuestionMessage(quiz, index), {
+  const hintAvailable =
+    xpShopService.getHintTokens(session) > 0 && !quiz.hintUsedOn?.[index];
+
+  await bot.sendMessage(chatId, formatQuestionMessage(quiz, index, session), {
     parse_mode: 'HTML',
-    reply_markup: buildAnswerKeyboard(index, quiz.questions[index].options.length),
+    reply_markup: buildAnswerKeyboard(index, quiz.questions[index].options.length, {
+      hintAvailable,
+      visibleIndices,
+    }),
   });
 }
 
@@ -329,6 +353,7 @@ async function generateAndStartQuiz(bot, chatId, userId, session, userStates, co
     quiz.currentIndex = 0;
     quiz.score = 0;
     quiz.answered = false;
+    quiz.hintUsedOn = {};
     userStates[chatId] = 'quiz_taking';
 
     await bot.sendMessage(
@@ -339,7 +364,7 @@ async function generateAndStartQuiz(bot, chatId, userId, session, userStates, co
       { parse_mode: 'HTML' }
     );
 
-    await sendCurrentQuestion(bot, chatId, quiz);
+    await sendCurrentQuestion(bot, chatId, quiz, session);
   } catch (error) {
     console.error('Create test error:', error);
     clearQuizSession(chatId);
@@ -587,6 +612,60 @@ async function handleQuizCallback(bot, query, session, userStates, config, saveS
     return true;
   }
 
+  if (data.startsWith('quiz_hint:')) {
+    const questionIndex = parseInt(data.split(':')[1], 10);
+    const quiz = quizSessions[chatId];
+
+    if (!quiz || userStates[chatId] !== 'quiz_taking') {
+      await bot.answerCallbackQuery(query.id, { text: 'Тест уже завершено' });
+      return true;
+    }
+
+    if (questionIndex !== quiz.currentIndex || quiz.answered) {
+      await bot.answerCallbackQuery(query.id, { text: 'Підказка недоступна' });
+      return true;
+    }
+
+    if (quiz.hintUsedOn?.[questionIndex]) {
+      await bot.answerCallbackQuery(query.id, { text: 'Підказку вже використано' });
+      return true;
+    }
+
+    if (!xpShopService.consumeHintToken(session)) {
+      await bot.answerCallbackQuery(query.id, { text: 'Немає підказок', show_alert: true });
+      await bot.sendMessage(chatId, config.messages.quizHintNoTokens, { parse_mode: 'HTML' });
+      return true;
+    }
+
+    saveSession(userId, session);
+    if (!quiz.hintUsedOn) {
+      quiz.hintUsedOn = {};
+    }
+    quiz.hintUsedOn[questionIndex] = true;
+
+    const question = quiz.questions[questionIndex];
+    const visible = pickHintVisibleIndices(question);
+
+    await bot.answerCallbackQuery(query.id, { text: '💡 Підказка!' });
+    await bot.editMessageText(
+      `${formatQuestionMessage(quiz, questionIndex, session)}\n\n${config.messages.quizHintUsed}`,
+      {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildAnswerKeyboard(questionIndex, question.options.length, {
+          hintAvailable: false,
+          visibleIndices: visible,
+        }),
+      }
+    ).catch(async () => {
+      await bot.sendMessage(chatId, config.messages.quizHintUsed, { parse_mode: 'HTML' });
+      await sendCurrentQuestion(bot, chatId, quiz, session, visible);
+    });
+
+    return true;
+  }
+
   if (data.startsWith('quiz_ans:')) {
     const parts = data.split(':');
     const questionIndex = parseInt(parts[1], 10);
@@ -642,7 +721,7 @@ async function handleQuizCallback(bot, query, session, userStates, config, saveS
     }
 
     quiz.currentIndex += 1;
-    await sendCurrentQuestion(bot, chatId, quiz);
+    await sendCurrentQuestion(bot, chatId, quiz, session);
     return true;
   }
 

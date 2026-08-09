@@ -61,9 +61,9 @@
         "completedAt": null
       },
       "daily_hero": {
-        "currentProgress": 2,
-        "isCompleted": false,
-        "completedAt": null
+        "currentProgress": 3,
+        "isCompleted": true,
+        "completedAt": "2026-08-09T16:38:13.165Z"
       }
     }
   }

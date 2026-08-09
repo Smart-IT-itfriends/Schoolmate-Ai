@@ -116,6 +116,11 @@ function getSession(userId) {
   if (session) {
     ensureStats(session);
     rankService.syncSessionLevel(session, config);
+    try {
+      require('./xpShopService').ensureInventory(session);
+    } catch {
+      // shop optional during load
+    }
   }
   return session;
 }

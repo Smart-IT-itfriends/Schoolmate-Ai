@@ -114,18 +114,18 @@
     "username": "Max_Misiura",
     "startedAt": "2026-07-14T10:57:06.417Z",
     "completedAt": "2026-07-14T10:57:22.895Z",
-    "xp": 999998949,
-    "lastRewardClaimedDate": "2026-07-29T08:17:15.995Z",
-    "dailyStreak": 0,
+    "xp": 999999899,
+    "lastRewardClaimedDate": "2026-08-09T16:38:11.551Z",
+    "dailyStreak": 1,
     "totalAiRequests": 14,
-    "hasFreezeItem": false,
-    "lastActivityDate": "2026-08-09T16:29:51.129Z",
+    "hasFreezeItem": true,
+    "lastActivityDate": "2026-08-09T16:40:34.232Z",
     "timezone": "Europe/Kyiv",
     "aiRequests": 1,
     "stats": {
       "topicsExplained": 3,
       "testsCompleted": 4,
-      "messagesCount": 334,
+      "messagesCount": 363,
       "duelsPlayed": 3,
       "duelsWon": 1,
       "cheatsheetsCreated": 2
@@ -133,12 +133,12 @@
     "duelRating": 1015,
     "premiumUntil": "2026-08-27T13:51:30.407Z",
     "leaderboard": {
-      "weeklyXp": 60,
-      "monthlyXp": 60,
+      "weeklyXp": 100000000125,
+      "monthlyXp": 100000000125,
       "lastWeeklyResetAt": "2026-08-02T21:00:00.000Z",
       "lastMonthlyResetAt": "2026-07-31T21:00:00.000Z"
     },
-    "lastDailySpinDate": "2026-07-29T09:33:53.011Z",
+    "lastDailySpinDate": "2026-08-09T16:38:25.506Z",
     "level": 3163,
     "referralCode": "9GGSXN",
     "referredBy": null,
@@ -162,7 +162,24 @@
         "createdAt": "2026-08-09T15:39:56.260Z",
         "content": "Present Perfect: досвід та результат.\n• Формула: have/has + V3 (ed).\n• I/you/we/they + have; he/she/it + has.\n• Заперечення: have/has + not + V3.\n• Питання: Have/Has + підмет + V3?\n• Маркери: ever, never, just, already, yet.\n• Маркери часу: lately, recently, ever since.\n• For (період часу), since (певна дата).\n• V3: правильні +ed, неправильні (3-тя форма)."
       }
-    ]
+    ],
+    "xpShop": {
+      "hintTokens": 15,
+      "cards": [
+        {
+          "id": "schoolmate_legend",
+          "title": "🚀 Легенда SchoolMate",
+          "rarity": "легендарна",
+          "acquiredAt": "2026-08-09T16:38:07.221Z"
+        }
+      ],
+      "ownedEmojiPacks": [
+        "fire_mood"
+      ],
+      "activeEmojiPack": "fire_mood",
+      "ownedStickerPacks": [],
+      "activeStickerPack": null
+    }
   },
   "7664893170": {
     "step": "completed",

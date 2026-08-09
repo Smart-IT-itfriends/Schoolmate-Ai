@@ -24,6 +24,7 @@ const rouletteHandler = require('./handlers/roulette');
 const pokerHandler = require('./handlers/poker');
 const dailySpinHandler = require('./handlers/dailySpin');
 const referralHandler = require('./handlers/referral');
+const xpShopHandler = require('./handlers/xpShop');
 const globalChatService = require('./services/globalChatService');
 const privateChatStore = require('./services/privateChatStore');
 const { createGlobalChatServer } = require('./services/globalChatRealtime');
@@ -32,6 +33,7 @@ const examScheduler = require('./services/examScheduler');
 const premiumService = require('./services/premiumService');
 const leaderboardService = require('./services/leaderboardService');
 const rankService = require('./services/rankService');
+const xpShopService = require('./services/xpShopService');
 const levelUpHandler = require('./events/levelUpHandler');
 const botAnimationService = require('./services/botAnimationService');
 const { matchesMenuText } = require('./services/menuText');
@@ -182,21 +184,30 @@ function buildProfileMessage(session, user) {
   const rankBlock = rankService.buildProfileRankBlock(session, config, user?.username || session.username);
   const subjectText = session.selectedSubject || 'Не обрано';
   const registeredLabel = formatDate(registeredAt);
+  const badge = xpShopService.getProfileBadge(session);
+  const inv = xpShopService.buildInventorySummary(session);
+  const displayName = session.name || 'Невідомо';
+  const nameLine = badge
+    ? `👤 ${badge} <b>${displayName}</b>`
+    : `👤 <b>Ім'я:</b> ${displayName}`;
 
   return [
     rankBlock,
     '',
-    `👤 <b>Ім'я:</b> ${session.name || 'Невідомо'}`,
+    nameLine,
     `🏫 <b>Клас:</b> ${session.class || 'Невідомо'}`,
     `📚 <b>Предмет:</b> ${subjectText}`,
     `⭐ <b>Premium:</b> ${premiumLabel}`,
+    `🛒 <b>Магазин:</b> 💡 ${inv.hints} підказок · 🃏 ${inv.cards} карток`,
     `📄 <b>Шпаргалок:</b> ${session.cheatsheets?.length || 0}`,
     `⚔️ <b>Рейтинг дуелей:</b> ${session.duelRating || 1000}`,
     `👥 <b>Запрошено друзів:</b> ${session.referralsCount || 0}`,
     `📅 <b>Дата реєстрації:</b> ${registeredLabel}`,
     `🤖 <b>Звернень до AI:</b> ${session.totalAiRequests || 0}`,
     `🔥 <b>Стрік:</b> ${session.dailyStreak || 0} днів`,
-  ].join('\n');
+  ]
+    .filter((line) => line !== null && line !== '')
+    .join('\n');
 }
 
 function buildProgressMessage(session) {
@@ -597,6 +608,17 @@ bot.onText(/\/premium/, (msg) => {
   const userId = msg.from.id;
   const session = getSession(userId) || { telegramId: userId };
   showPremiumInfo(chatId, userId, session);
+});
+
+bot.onText(/\/shop(?:@\w+)?/, async (msg) => {
+  const chatId = msg.chat.id;
+  const userId = msg.from.id;
+  const session = getSession(userId);
+  if (!session || session.step !== 'completed') {
+    bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
+    return;
+  }
+  await xpShopHandler.showShopHome(bot, chatId, session, config);
 });
 
 bot.onText(/\/admin(?:@\w+)?/, (msg) => {
@@ -1099,6 +1121,10 @@ bot.on('callback_query', async (query) => {
   }
 
   if (await pokerHandler.handlePokerCallback(bot, query, session, userStates, config, saveSession)) {
+    return;
+  }
+
+  if (await xpShopHandler.handleShopCallback(bot, query, session, config)) {
     return;
   }
 
@@ -1816,6 +1842,16 @@ bot.on('message', async (msg) => {
     return;
   }
 
+  if (matchesMenuText(text, '🛒 Магазин XP') || xpShopHandler.isShopMenuText(text)) {
+    if (session.step !== 'completed') {
+      bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
+      return;
+    }
+    userStates[chatId] = 'xp_shop';
+    await xpShopHandler.showShopHome(bot, chatId, session, config);
+    return;
+  }
+
   if (matchesMenuText(text, '⬅️ Повернутися в меню')) {
     delete userStates[chatId];
     createTestHandler.clearQuizSession(chatId);
@@ -1917,6 +1953,7 @@ async function startBot() {
     { command: 'my_exams', description: 'Мої майбутні контрольні' },
     { command: 'duel', description: 'Дуель знань — пошук, друг по ID або код' },
     { command: 'premium', description: 'Статус Premium (фото та голос)' },
+    { command: 'shop', description: 'Магазин XP — картки, підказки, кастомізація' },
     { command: 'quests', description: 'Твої квести та прогрес' },
     { command: 'referral', description: 'Реферальна програма — запроси друга' },
     { command: 'leaderboard', description: 'Топ-100 користувачів за XP' },
