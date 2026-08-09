@@ -18,11 +18,13 @@ const duelHandler = require('./handlers/duel');
 const questHandler = require('./handlers/quests');
 const supportHandler = require('./handlers/support');
 const globalChatHandler = require('./handlers/globalChat');
+const privateChatHandler = require('./handlers/privateChat');
 const rouletteHandler = require('./handlers/roulette');
 const pokerHandler = require('./handlers/poker');
 const dailySpinHandler = require('./handlers/dailySpin');
 const referralHandler = require('./handlers/referral');
 const globalChatService = require('./services/globalChatService');
+const privateChatStore = require('./services/privateChatStore');
 const { createGlobalChatServer } = require('./services/globalChatRealtime');
 const referralService = require('./services/referralService');
 const examScheduler = require('./services/examScheduler');
@@ -139,55 +141,8 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;');
 }
 
-function ensureCheatsheets(session) {
-  if (!Array.isArray(session.cheatsheets)) {
-    session.cheatsheets = [];
-  }
-  return session.cheatsheets;
-}
-
 function getCheatsheetCost() {
   return Number(config.cheatsheet?.cost || 500);
-}
-
-function showUserCheatsheets(chatId, session) {
-  ensureCheatsheets(session);
-  const cost = getCheatsheetCost();
-
-  if (session.cheatsheets.length === 0) {
-    bot.sendMessage(chatId, config.messages.cheatsheetListEmpty.replace('{cost}', cost), {
-      parse_mode: 'HTML',
-      ...backKeyboard,
-    });
-    return;
-  }
-
-  const list = session.cheatsheets
-    .slice()
-    .reverse()
-    .map((item, index) => {
-      const subject = item.subject ? ` (${escapeHtml(item.subject)})` : '';
-      return `${index + 1}. <b>${escapeHtml(item.topic)}</b>${subject} — ${formatDate(item.createdAt)}`;
-    })
-    .join('\n');
-
-  const message = config.messages.cheatsheetListTitle.replace('{content}', list);
-
-  bot.sendMessage(chatId, message, {
-    parse_mode: 'HTML',
-    ...backKeyboard,
-  });
-}
-
-function addCheatsheet(session, topic, content) {
-  ensureCheatsheets(session);
-  session.cheatsheets.push({
-    id: Date.now().toString(),
-    topic,
-    subject: session.selectedSubject || null,
-    createdAt: new Date().toISOString(),
-    content,
-  });
 }
 
 function getTodayDateString() {
@@ -1078,6 +1033,35 @@ bot.onText(/\/global_chat(?:@\w+)?/, async (msg) => {
   await globalChatHandler.enterGlobalChat(bot, chatId, userId, session, msg.from, userStates, config);
 });
 
+bot.onText(/\/(?:chat|start_chat)(?:@\w+)?/, async (msg) => {
+  const chatId = msg.chat.id;
+  const userId = msg.from.id;
+  const session = getSession(userId);
+  await privateChatHandler.startChatMenu(bot, chatId, userId, session, userStates, config);
+});
+
+bot.onText(/\/(?:endchat|stop)(?:@\w+)?/, async (msg) => {
+  const chatId = msg.chat.id;
+  const userId = msg.from.id;
+  await privateChatHandler.endPrivateChat(bot, chatId, userId, userStates, config, 'user');
+});
+
+bot.onText(/\/private_chat_sessions(?:@\w+)?/, async (msg) => {
+  await privateChatHandler.handlePrivateChatSessionsCommand(bot, msg, config);
+});
+
+bot.onText(/\/private_chat_ban(?:@\w+)?(?:\s+(.+))?/, async (msg) => {
+  await privateChatHandler.handlePrivateChatBanCommand(bot, msg, config);
+});
+
+bot.onText(/\/private_chat_unban(?:@\w+)?(?:\s+(.+))?/, async (msg) => {
+  await privateChatHandler.handlePrivateChatUnbanCommand(bot, msg, config);
+});
+
+bot.onText(/\/private_chat_report(?:@\w+)?(?:\s+(.+))?/, async (msg) => {
+  await privateChatHandler.handlePrivateChatReportCommand(bot, msg, config);
+});
+
 bot.onText(/\/chat_mute(?:@\w+)?(?:\s+(.+))?/, async (msg) => {
   await globalChatHandler.handleChatMuteCommand(bot, msg, config);
 });
@@ -1101,6 +1085,10 @@ bot.on('callback_query', async (query) => {
   }
 
   if (await globalChatHandler.handleGlobalChatCallback(bot, query, config)) {
+    return;
+  }
+
+  if (await privateChatHandler.handlePrivateChatCallback(bot, query, session, userStates, config)) {
     return;
   }
 
@@ -1326,10 +1314,62 @@ ${config.premium.donationUrl}
   examHandler.handleExamCallback(bot, query, session, userStates, config);
 });
 
+async function handlePrivateChatRelayMessage(msg, session) {
+  const chatId = msg.chat.id;
+  const userId = msg.from.id;
+  const inPrivateChat =
+    userStates[chatId] === 'private_chat' ||
+    userStates[chatId] === 'private_chat_searching' ||
+    userStates[chatId] === 'private_chat_await_id';
+
+  if (!inPrivateChat && !privateChatStore.findActiveChatForUser(userId)) {
+    return false;
+  }
+
+  if (privateChatStore.findActiveChatForUser(userId)) {
+    userStates[chatId] = 'private_chat';
+  }
+
+  if (msg.text && !msg.text.startsWith('/')) {
+    if (await privateChatHandler.handleInChatText(bot, msg, session, userStates, config)) {
+      userService.recordMessage(session);
+      saveSession(userId, session);
+      applyInactivityCheck(chatId, userId, session);
+      touchUserActivity(userId, session);
+      return true;
+    }
+  }
+
+  if (userStates[chatId] === 'private_chat' || privateChatStore.findActiveChatForUser(userId)) {
+    if (msg.text && (msg.text.startsWith('/endchat') || msg.text.startsWith('/stop'))) {
+      await privateChatHandler.endPrivateChat(bot, chatId, userId, userStates, config, 'user');
+      return true;
+    }
+    if (msg.text && msg.text.startsWith('/report')) {
+      await privateChatHandler.reportPartner(bot, chatId, userId, userStates, config);
+      return true;
+    }
+    const relay = await privateChatHandler.relayToPartner(bot, msg, session, config);
+    if (relay.handled) {
+      userService.recordMessage(session);
+      saveSession(userId, session);
+      applyInactivityCheck(chatId, userId, session);
+      touchUserActivity(userId, session);
+      return true;
+    }
+  }
+
+  return false;
+}
+
 bot.on('message', async (msg) => {
   const chatId = msg.chat.id;
   const userId = msg.from.id;
   const session = getSession(userId);
+
+  if (session && await handlePrivateChatRelayMessage(msg, session)) {
+    return;
+  }
 
   if (msg.photo || msg.voice || msg.audio) {
     if (!session) {
@@ -1514,6 +1554,15 @@ bot.on('message', async (msg) => {
     return;
   }
 
+  if (privateChatHandler.isPrivateChatMenuText(text)) {
+    if (session.step !== 'completed') {
+      bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
+      return;
+    }
+    await privateChatHandler.startChatMenu(bot, chatId, userId, session, userStates, config);
+    return;
+  }
+
   if (rouletteHandler.isRouletteMenuText(text)) {
     if (session.step !== 'completed') {
       bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
@@ -1563,6 +1612,8 @@ bot.on('message', async (msg) => {
     duelHandler.clearUserDuelSearch(userId, chatId, userStates);
     supportHandler.clearSupportState(chatId, userId, userStates);
     globalChatHandler.clearGlobalChatState(chatId, userId, userStates);
+    privateChatHandler.clearPrivateChatState(chatId, userId, userStates, bot, config);
+    cheatsheetHandler.clearCheatsheetDraft(chatId, userId, session, userStates, saveSession);
     rouletteHandler.clearRouletteState(chatId, userId, userStates);
     pokerHandler.clearPokerState(chatId, userId, userStates);
     showMainMenu(chatId, session);
@@ -1626,14 +1677,21 @@ bot.on('message', async (msg) => {
     return;
   }
 
-  if (text === '📄 Шпаргалка') {
+  if (text === '📄 Шпаргалка' || cheatsheetHandler.isCreateCheatsheetText(text, config)) {
     createTestHandler.clearQuizSession(chatId);
-    askForTopic(chatId, session, 'cheatsheet_topic', config.messages.cheatsheetAskTopic.replace('{cost}', getCheatsheetCost()));
+    if ((session.xp || 0) < getCheatsheetCost()) {
+      bot.sendMessage(chatId, config.messages.cheatsheetInsufficientXp.replace('{cost}', getCheatsheetCost()), {
+        parse_mode: 'HTML',
+        ...getActionKeyboard(session),
+      });
+      return;
+    }
+    cheatsheetHandler.startCreateCheatsheet(bot, chatId, userStates, config);
     return;
   }
 
   if (text === '📂 Мої шпаргалки') {
-    showUserCheatsheets(chatId, session);
+    await cheatsheetHandler.showMyCheatsheets(bot, chatId, session, config);
     return;
   }
 
@@ -1749,6 +1807,8 @@ bot.on('message', async (msg) => {
     duelHandler.clearUserDuelSearch(userId, chatId, userStates);
     supportHandler.clearSupportState(chatId, userId, userStates);
     globalChatHandler.clearGlobalChatState(chatId, userId, userStates);
+    privateChatHandler.clearPrivateChatState(chatId, userId, userStates, bot, config);
+    cheatsheetHandler.clearCheatsheetDraft(chatId, userId, session, userStates, saveSession);
     rouletteHandler.clearRouletteState(chatId, userId, userStates);
     pokerHandler.clearPokerState(chatId, userId, userStates);
     if (session.examDraft) {
@@ -1768,44 +1828,21 @@ bot.on('message', async (msg) => {
     return;
   }
 
-  if (userStates[chatId] === 'cheatsheet_topic') {
-    const cost = getCheatsheetCost();
-    if ((session.xp || 0) < cost) {
-      bot.sendMessage(chatId, config.messages.cheatsheetInsufficientXp.replace('{cost}', cost), {
-        parse_mode: 'HTML',
-        ...getActionKeyboard(session),
-      });
-      return;
-    }
-
-    try {
-      bot.sendMessage(chatId, '⏳ Готую шпаргалку...', { parse_mode: 'HTML' });
-      const topicText = text;
-      const cheatsheetContent = await cheatsheetHandler.handleCheatsheetTopic(topicText, session);
-      const oldLevel = session.level || rankService.calculateLevel(session.xp || 0, config).currentLevel;
-      rankService.applyXpChange(session, -cost, config);
-      userService.recordCheatsheetCreated(session);
-      addCheatsheet(session, topicText, cheatsheetContent);
-      saveSession(userId, session, { levelBefore: oldLevel });
-      userStates[chatId] = 'subject_selected';
-
-      const subject = session.selectedSubject ? ` (${escapeHtml(session.selectedSubject)})` : '';
-      await bot.sendMessage(
-        chatId,
-        `📄 <b>Шпаргалка${subject}: ${escapeHtml(topicText)}</b>\n\n${escapeHtml(cheatsheetContent)}`,
-        {
-          parse_mode: 'HTML',
-          ...getActionKeyboard(session),
-        }
-      );
-    } catch (error) {
-      userStates[chatId] = 'subject_selected';
-      console.error('Cheatsheet creation error:', error);
-      bot.sendMessage(chatId, 'Не вдалося створити шпаргалку. Спробуй пізніше.', {
-        parse_mode: 'HTML',
-        ...getActionKeyboard(session),
-      });
-    }
+  const cheatsheetHandled = await cheatsheetHandler.handleCheatsheetMessage(
+    bot,
+    chatId,
+    userId,
+    text,
+    session,
+    userStates,
+    config,
+    saveSession
+  );
+  if (cheatsheetHandled === 'cancelled') {
+    showMainMenu(chatId, session);
+    return;
+  }
+  if (cheatsheetHandled) {
     return;
   }
 
@@ -1879,6 +1916,8 @@ async function startBot() {
     { command: 'ban', description: 'Заблокувати користувача' },
     { command: 'unban', description: 'Розблокувати користувача' },
     { command: 'global_chat', description: 'Глобальний чат з онлайн-користувачами' },
+    { command: 'chat', description: 'Приватний чат 1-на-1 через бота' },
+    { command: 'endchat', description: 'Завершити приватний діалог' },
     { command: 'roulette', description: 'Рулетка XP — ставка та випадковий результат' },
     { command: 'poker', description: 'Покер XP — дро-покер або техаський холдем' },
     { command: 'daily_spin', description: 'Щоденна рулетка — безкоштовний оберт' },

@@ -40,7 +40,8 @@ const rewardsKeyboard = {
 const entertainmentKeyboard = {
   reply_markup: {
     keyboard: [
-      ['👥 Запросити друга', '🌐 Глобальний чат', '🎰 Рулетка XP'],
+      ['👥 Запросити друга', '🌐 Глобальний чат', '💬 Приватний чат'],
+      ['🎰 Рулетка XP'],
       ['🃏 Покер', '⚙️ Допомога', '⬅️ Назад'],
     ],
     resize_keyboard: true,
