@@ -45,7 +45,7 @@ module.exports = {
     products: [
       { id: 'premium_7', label: 'Premium — 7 днів', days: 7, cost: 2000 },
       { id: 'premium_30', label: 'Premium — 30 днів', days: 30, cost: 9000 },
-      { id: 'premium_donation', label: 'Premium — 30 днів (донат)', days: 30, cost: 0, donation: true },
+      { id: 'premium_donation', label: 'Premium — 30 днів (⭐ Telegram Stars)', days: 30, cost: 0, donation: true, stars: 100 },
     ],
     donationUrl: process.env.PREMIUM_DONATION_URL || 'https://t.me/SchoolmateSupport',
   },
@@ -55,6 +55,22 @@ module.exports = {
     refereeReward: 25,
     maxReferralsPerDay: 5,
     maxReferralsTotal: 0,
+  },
+
+  economy: {
+    port: Number(process.env.ECONOMY_PORT || 3003),
+    messages: {
+      balanceWidget: '💰 <b>Баланс:</b> {xp} XP · {stars} ⭐ Telegram Stars',
+      creditToast: '💚 <b>+{amount} {currency}</b>\n{description}',
+      debitToast: '🔻 <b>−{amount} {currency}</b>\n{description}',
+      historyHeader: '📜 <b>Історія транзакцій</b>',
+      emptyHistory: '📜 <b>Історія транзакцій</b>\n\nПоки що операцій немає.',
+    },
+    /** Донатні продукти в Telegram Stars (валюта XTR у Bot API) */
+    starProducts: [
+      { id: 'stars_premium_30', label: 'Premium — 30 днів', days: 30, stars: 100 },
+      { id: 'stars_support', label: 'Підтримка проєкту', stars: 25 },
+    ],
   },
 
   admin: {
