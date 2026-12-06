@@ -6,6 +6,7 @@ const {
   applyRatingDelta,
 } = require('../services/duelScoring');
 const userService = require('../services/userService');
+const accessPolicy = require('../services/accessPolicy');
 const economyService = require('../services/economyService');
 const { getActionKeyboard, backKeyboard } = require('../keyboards');
 
@@ -285,6 +286,7 @@ function applyDuelResultToUser(userId, outcome, config) {
     session.stats.duelsWon += 1;
   }
   session.duelRating = applyRatingDelta(session.duelRating, outcome, config.duel.rating);
+  accessPolicy.recordDailyDuel(session, config);
   const xpGain = outcome === 'win' ? config.duel.xpWin : outcome === 'draw' ? config.duel.xpDraw : config.duel.xpLoss;
   const coinsGain = economyService.learningCoinsForXp(xpGain, config);
   const granted = economyService.grantLearningReward(userId, session, {

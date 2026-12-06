@@ -27,6 +27,7 @@ function startRegistration(bot, chatId, user, isReregister = false, referralPayl
     timezone: previousSession?.timezone || 'Europe/Kyiv',
     rewardBuff: previousSession?.rewardBuff || null,
     stats: previousSession ? ensureStats(previousSession) : getDefaultStats(),
+    dailyBreak: previousSession?.dailyBreak ? { ...previousSession.dailyBreak } : null,
     referralEligible,
     referredBy: previousSession?.referredBy || null,
     referralCode: previousSession?.referralCode || null,

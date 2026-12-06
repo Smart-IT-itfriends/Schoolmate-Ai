@@ -9,15 +9,15 @@ function validateBet(amount, session, config) {
   const bet = Number(amount);
 
   if (!Number.isFinite(bet) || bet <= 0) {
-    return { ok: false, message: 'Введи коректну суму ставки (ціле число).' };
+    return { ok: false, message: 'Введи коректну кількість фішок (ціле число).' };
   }
 
   if (bet < minBet) {
-    return { ok: false, message: `Мінімальна ставка: ${minBet} монет.` };
+    return { ok: false, message: `Мінімум фішок на раунд: ${minBet}.` };
   }
 
   if (bet > maxBet) {
-    return { ok: false, message: `Максимальна ставка: ${maxBet} монет.` };
+    return { ok: false, message: `Максимум фішок на раунд: ${maxBet}.` };
   }
 
   const balance = Number.isFinite(session?.coins) ? session.coins : 0;

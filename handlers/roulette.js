@@ -1,12 +1,13 @@
 const rouletteService = require('../services/rouletteService');
 const economyService = require('../services/economyService');
+const accessPolicy = require('../services/accessPolicy');
 const { mainKeyboard } = require('../keyboards');
 
 const rouletteDrafts = {};
 
 const rouletteKeyboard = {
   reply_markup: {
-    keyboard: [['⬅️ Вийти з рулетки']],
+    keyboard: [['⬅️ Вийти з раунду']],
     resize_keyboard: true,
   },
 };
@@ -16,11 +17,20 @@ function getSettings(config) {
 }
 
 function isRouletteMenuText(text) {
-  return text === '🎰 Рулетка XP';
+  return text === accessPolicy.LUCK_ROUND_BUTTON || text === '🎰 Рулетка XP';
 }
 
 function isLeaveRouletteText(text) {
-  return text === '⬅️ Вийти з рулетки';
+  return text === '⬅️ Вийти з раунду' || text === '⬅️ Вийти з рулетки';
+}
+
+function denyRoulette(bot, chatId, session) {
+  const block = accessPolicy.getGameBlock(session, 'luck_round');
+  if (block.allowed) {
+    return false;
+  }
+  bot.sendMessage(chatId, block.message, accessPolicy.accessDeniedOptions(block));
+  return true;
 }
 
 function buildBetKeyboard(config) {
@@ -53,7 +63,7 @@ function buildAfterSpinKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: '🎰 Грати ще', callback_data: 'roulette:menu' },
+        { text: '🎯 Ще раунд', callback_data: 'roulette:menu' },
         { text: '⬅️ В меню', callback_data: 'roulette:exit' },
       ],
     ],
@@ -66,21 +76,22 @@ function showRouletteMenu(bot, chatId, session, config) {
   const balance = economyService.ensureCoins(session);
 
   const text = [
-    '🎰 <b>Рулетка</b>',
+    '🎯 <b>Раунд удачі</b>',
     '',
     `🪙 Баланс: <b>${balance} монет</b>`,
+    `Партій сьогодні: <b>${accessPolicy.getDailyGamesRemaining(session, config)}</b>`,
     'Навчальний XP у цій грі не змінюється.',
     '',
     '<b>Правила:</b>',
-    '• Обери ставку в монетах',
+    '• Обери кількість фішок на раунд',
     '• Обери колір: 🔴 червоне або ⚫ чорне',
-    `• ✅ Виграш: ставка × <b>x${multiplier}</b>`,
-    '• ❌ Програш: втрачаєш <b>всю ставку</b>',
+    `• ✅ Виграш: фішки × <b>x${multiplier}</b>`,
+    '• ❌ Програш: втрачаєш <b>фішки цього раунду</b>',
     '• 🟢 Випаде 0 — програш обох кольорів',
     '',
-    `Мін. ставка: ${settings.minBet || 5} 🪙 · Макс.: ${settings.maxBet || 5000} 🪙`,
+    `Мінімум фішок: ${settings.minBet || 5} 🪙 · Максимум: ${settings.maxBet || 5000} 🪙`,
     '',
-    'Обери суму ставки 👇',
+    'Обери кількість фішок 👇',
   ].join('\n');
 
   bot.sendMessage(chatId, text, {
@@ -90,16 +101,20 @@ function showRouletteMenu(bot, chatId, session, config) {
 }
 
 function startRoulette(bot, chatId, userId, session, userStates, config) {
+  if (denyRoulette(bot, chatId, session)) {
+    return false;
+  }
   userStates[chatId] = 'roulette_menu';
   delete rouletteDrafts[userId];
-  bot.sendMessage(chatId, '🎰 Режим рулетки активний. Щоб вийти — «⬅️ Вийти з рулетки».', rouletteKeyboard);
+  bot.sendMessage(chatId, '🎯 Раунд удачі відкрито. Щоб вийти — «⬅️ Вийти з раунду».', rouletteKeyboard);
   showRouletteMenu(bot, chatId, session, config);
+  return true;
 }
 
 function leaveRoulette(bot, chatId, userId, userStates) {
   delete userStates[chatId];
   delete rouletteDrafts[userId];
-  bot.sendMessage(chatId, '👋 Ти вийшов(ла) з рулетки.', mainKeyboard);
+  bot.sendMessage(chatId, '👋 Ти вийшов(ла) з раунду удачі.', mainKeyboard);
 }
 
 function clearRouletteState(chatId, userId, userStates) {
@@ -125,13 +140,25 @@ async function performSpin(bot, chatId, userId, session, bet, color, config, sav
     return;
   }
 
-  const spinning = await bot.sendMessage(chatId, '🎰 Крутимо рулетку...', rouletteKeyboard);
+  const slot = accessPolicy.reserveDailyGame(session, config);
+  if (!slot.ok) {
+    await bot.sendMessage(chatId, slot.message, {
+      parse_mode: 'HTML',
+      ...rouletteKeyboard,
+    });
+    return;
+  }
+  saveSession(userId, session);
+
+  const spinning = await bot.sendMessage(chatId, '🎯 Крутимо раунд удачі...', rouletteKeyboard);
   await new Promise((resolve) => setTimeout(resolve, 1400));
 
   const result = rouletteService.resolveSpin(validation.bet, color, config);
   const coinResult = applySpinResult(userId, session, result);
   if (!coinResult.ok) {
-    await bot.sendMessage(chatId, coinResult.message || 'Недостатньо монет для ставки.', rouletteKeyboard);
+    accessPolicy.refundDailyGame(session, config);
+    saveSession(userId, session);
+    await bot.sendMessage(chatId, coinResult.message || 'Недостатньо монет на цей раунд.', rouletteKeyboard);
     return;
   }
   saveSession(userId, session);
@@ -148,7 +175,7 @@ async function performSpin(bot, chatId, userId, session, bet, color, config, sav
       '',
       `Колесо: <b>${result.wheel.pocket}</b> · ${wheelLabel}`,
       `Твій вибір: ${chosenLabel}`,
-      `Ставка: <b>${validation.bet} монет</b>`,
+      `Фішки раунду: <b>${validation.bet}</b>`,
       `Виграш (x${multiplier}): <b>+${result.profit} монет</b>`,
       `Новий баланс: <b>${session.coins} 🪙</b>`,
     ].join('\n');
@@ -158,7 +185,7 @@ async function performSpin(bot, chatId, userId, session, bet, color, config, sav
       '',
       `Колесо: <b>${result.wheel.pocket}</b> · ${wheelLabel}`,
       `Твій вибір: ${chosenLabel}`,
-      `Ставка втрачена: <b>-${validation.bet} монет</b>`,
+      `Фішки раунду втрачено: <b>-${validation.bet} монет</b>`,
       `Новий баланс: <b>${session.coins} 🪙</b>`,
     ].join('\n');
   }
@@ -204,7 +231,7 @@ async function handleRouletteMessage(bot, chatId, userId, text, session, userSta
 
   await bot.sendMessage(
     chatId,
-    `Ставка: <b>${validation.bet} монет</b>\n\nОбери колір 👇`,
+    `Фішки раунду: <b>${validation.bet}</b>\n\nОбери колір 👇`,
     {
       parse_mode: 'HTML',
       reply_markup: buildColorKeyboard(validation.bet),
@@ -226,6 +253,11 @@ async function handleRouletteCallback(bot, query, session, userStates, config, s
 
   const parts = data.split(':');
   const action = parts[1];
+
+  if (action !== 'exit' && denyRoulette(bot, chatId, session)) {
+    clearRouletteState(chatId, userId, userStates);
+    return true;
+  }
 
   if (action === 'exit') {
     leaveRoulette(bot, chatId, userId, userStates);
@@ -254,7 +286,7 @@ async function handleRouletteCallback(bot, query, session, userStates, config, s
 
     await bot.sendMessage(
       chatId,
-      `Ставка: <b>${bet} монет</b>\n\nОбери колір 👇`,
+      `Фішки раунду: <b>${bet}</b>\n\nОбери колір 👇`,
       {
         parse_mode: 'HTML',
         reply_markup: buildColorKeyboard(bet),

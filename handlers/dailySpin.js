@@ -2,9 +2,10 @@ const dailySpinService = require('../services/dailySpinService');
 const { backKeyboard } = require('../keyboards');
 
 const MENU_TEXT = '🎡 Щоденна рулетка';
+const WHEEL_TEXT = '🎡 Щоденне колесо';
 
 function isDailySpinMenuText(text) {
-  return text === MENU_TEXT;
+  return text === MENU_TEXT || text === WHEEL_TEXT;
 }
 
 async function handleDailySpin(bot, chatId, userId, session, config, saveSession) {
@@ -44,7 +45,7 @@ async function handleDailySpin(bot, chatId, userId, session, config, saveSession
   saveSession(userId, session, { levelBefore: result.levelBefore });
 
   const text = [
-    '🎡 <b>Щоденна рулетка</b>',
+    '🎡 <b>Щоденне колесо</b>',
     '',
     result.applied.message,
     '',

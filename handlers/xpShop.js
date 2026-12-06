@@ -289,5 +289,6 @@ async function handleShopCallback(bot, query, session, config) {
 module.exports = {
   isShopMenuText,
   showShopHome,
+  showInventory,
   handleShopCallback,
 };

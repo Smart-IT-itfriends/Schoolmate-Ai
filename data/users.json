@@ -109,85 +109,55 @@
     "step": "completed",
     "name": "Максим",
     "class": 5,
-    "selectedSubject": "Математика",
+    "selectedSubject": null,
     "telegramId": 8759683710,
     "username": "Max_Misiura",
-    "startedAt": "2026-07-14T10:57:06.417Z",
-    "completedAt": "2026-07-14T10:57:22.895Z",
-    "xp": 999999499,
-    "lastRewardClaimedDate": "2026-12-06T13:31:36.668Z",
+    "startedAt": "2026-12-06T14:31:47.040Z",
+    "completedAt": "2026-12-06T14:32:02.773Z",
+    "xp": 999999509,
+    "coins": 40,
+    "level": 3163,
+    "totalAiRequests": 18,
     "dailyStreak": 1,
-    "totalAiRequests": 17,
+    "lastRewardClaimedDate": "2026-12-06T13:31:36.668Z",
+    "lastDailySpinDate": "2026-08-09T16:38:25.506Z",
     "hasFreezeItem": false,
-    "lastActivityDate": "2026-12-06T13:48:09.845Z",
+    "activeBuff": null,
+    "lastActivityDate": "2026-12-06T14:37:53.323Z",
     "timezone": "Europe/Kyiv",
-    "aiRequests": 1,
+    "rewardBuff": null,
     "stats": {
-      "topicsExplained": 4,
+      "topicsExplained": 5,
       "testsCompleted": 5,
-      "messagesCount": 407,
+      "messagesCount": 435,
       "duelsPlayed": 3,
       "duelsWon": 1,
       "cheatsheetsCreated": 3
     },
-    "duelRating": 1015,
-    "premiumUntil": "2026-08-27T13:51:30.407Z",
-    "leaderboard": {
-      "weeklyXp": 100000000000045,
-      "monthlyXp": 100000000000045,
-      "lastWeeklyResetAt": "2026-11-29T22:00:00.000Z",
-      "lastMonthlyResetAt": "2026-11-30T22:00:00.000Z"
-    },
-    "lastDailySpinDate": "2026-08-09T16:38:25.506Z",
-    "level": 3163,
-    "referralCode": "9GGSXN",
+    "referralEligible": false,
     "referredBy": null,
+    "referralCode": "9GGSXN",
     "referralsCount": 0,
     "referredUsers": [],
     "referralRewardClaimed": false,
     "referralRewardsDate": null,
     "referralRewardsToday": 0,
-    "cheatsheets": [
-      {
-        "id": "1786289825141",
-        "topic": "квадрат числа",
-        "subject": "математика",
-        "createdAt": "2026-08-09T15:37:05.141Z",
-        "content": "Ось твоя коротка шпаргалка з теми **«Квадрат числа»**.\n\n---\n\n### 🧮 Шпаргалка: Квадрат числа\n\n**1. Що це таке?**\nКвадрат числа — це результат множення числа самого на себе.\n\n**2. Як позначається?**\nЗаписується за допомогою маленької двійки (показника степеня) зверху праворуч від числа: **$a^2$**\n*   $a$ — основа степеня (число, яке множимо).\n*   $2$ — показник степеня (скільки разів множимо число на себе).\n\n**3. Головне правило:**\n$a^2 = a \\times a$\n\n**4. Важливі моменти:**\n*   Квадрат будь-якого числа (крім нуля) завжди **додатний**. \n    *   $3^2 = 3 \\times 3 = 9$\n    *   $(-3)^2 = (-3) \\times (-3) = 9$ (мінус на мінус дає плюс!)\n*   Квадрат нуля завжди дорівнює нулю ($0^2 = 0$).\n*   Квадрат одиниці завжди дорівнює одиниці ($1^2 = 1$).\n\n---\n\n### 💡 Приклад для закріплення:\n\n**Завдання:** Обчислити значення виразу $7^2$ та $(-5)^2$.\n\n*   **Крок 1:** Розуміємо, що $7^2$ — це $7 \\times 7$.\n    *   $7 \\times 7 = 49$. Отже, $7^2 = 49$.\n*   **Крок 2:** Розуміємо, що $(-5)^2$ — це $(-5) \\times (-5)$.\n    *   $(-5) \\times (-5) = 25$. Отже, $(-5)^2 = 25$.\n\n---\n\n**Порада:** Вивчи напам'ять таблицю квадратів чисел від 1 до 15 — це дуже пришвидшить виконання домашніх завдань та контрольних!\n*(Наприклад: $10^2 = 100$, $11^2 = 121$, $12^2 = 144$ і т.д.)*"
-      },
-      {
-        "id": "1786289996260",
-        "topic": "prezent perfect",
-        "subject": "англійська мова",
-        "createdAt": "2026-08-09T15:39:56.260Z",
-        "content": "Present Perfect: досвід та результат.\n• Формула: have/has + V3 (ed).\n• I/you/we/they + have; he/she/it + has.\n• Заперечення: have/has + not + V3.\n• Питання: Have/Has + підмет + V3?\n• Маркери: ever, never, just, already, yet.\n• Маркери часу: lately, recently, ever since.\n• For (період часу), since (певна дата).\n• V3: правильні +ed, неправильні (3-тя форма)."
-      },
-      {
-        "id": "1796564881711",
-        "topic": "вимірювання густини",
-        "subject": "хімія",
-        "createdAt": "2026-12-06T13:48:01.711Z",
-        "content": "Вимірювання густини речовин\n• ρ (ро) = m / V — основна формула густини\n• m = ρ · V (маса); V = m / ρ (об'єм)\n• Одиниці: г/см³ (для тіл), г/мл (для рідин)\n• 1 г/см³ = 1000 кг/м³\n• ρ води = 1 г/см³ (при 4°C)\n• Тіла з меншою ρ плавають у рідинах з більшою ρ\n• Для вимірювання: зваж тіло (m) та визнач V (мензурка)\n• V тіла неправильної форми = V2 – V1 (за об'ємом води)"
-      }
-    ],
+    "pendingReferralCode": null,
+    "duelRating": 1000,
     "xpShop": {
-      "hintTokens": 15,
-      "cards": [
-        {
-          "id": "schoolmate_legend",
-          "title": "🚀 Легенда SchoolMate",
-          "rarity": "легендарна",
-          "acquiredAt": "2026-08-09T16:38:07.221Z"
-        }
-      ],
-      "ownedEmojiPacks": [
-        "fire_mood"
-      ],
-      "activeEmojiPack": "fire_mood",
+      "hintTokens": 0,
+      "cards": [],
+      "ownedEmojiPacks": [],
+      "activeEmojiPack": null,
       "ownedStickerPacks": [],
       "activeStickerPack": null
     },
-    "coins": 30
+    "leaderboard": {
+      "weeklyXp": 10,
+      "monthlyXp": 10,
+      "lastWeeklyResetAt": "2026-11-29T22:00:00.000Z",
+      "lastMonthlyResetAt": "2026-11-30T22:00:00.000Z"
+    }
   },
   "7664893170": {
     "step": "completed",

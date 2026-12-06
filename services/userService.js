@@ -111,6 +111,7 @@ function recordCheatsheetCreated(session) {
 function recordTestCompleted(session) {
   ensureStats(session);
   session.stats.testsCompleted += 1;
+  require('./accessPolicy').recordDailyTest(session, config);
 }
 
 function getSession(userId) {

@@ -6,6 +6,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const config = require('./config');
 const { getSubjectsForClass, getAllSubjects } = require('./subjects');
 const userService = require('./services/userService');
+const accessPolicy = require('./services/accessPolicy');
 const punishmentService = require('./services/punishmentService');
 const adminService = require('./services/adminService');
 const keyboards = require('./keyboards');
@@ -50,7 +51,7 @@ const userStates = {};
 bot.userStates = userStates;
 const allSubjects = getAllSubjects();
 
-const { mainKeyboard, educationKeyboard, rewardsKeyboard, entertainmentKeyboard, serviceKeyboard, backKeyboard } = keyboards;
+const { mainKeyboard, educationKeyboard, rewardsKeyboard, serviceKeyboard, backKeyboard } = keyboards;
 
 const progressKeyboard = {
   reply_markup: {
@@ -122,7 +123,6 @@ function showSectionMenu(chatId, section) {
   const sections = {
     education: { keyboard: educationKeyboard, title: '📚 Навчання' },
     rewards: { keyboard: rewardsKeyboard, title: '🏆 Нагороди' },
-    entertainment: { keyboard: entertainmentKeyboard, title: '🎮 Розваги' },
     service: { keyboard: serviceKeyboard, title: '⚙️ Сервіс' },
   };
 
@@ -130,6 +130,29 @@ function showSectionMenu(chatId, section) {
   userStates[chatId] = `submenu_${section}`;
 
   bot.sendMessage(chatId, `📌 Розділ ${sectionData.title}\nОберіть дію:`, sectionData.keyboard);
+}
+
+function showBreakSection(chatId, session) {
+  const access = accessPolicy.canAccessBreak(session);
+  userStates[chatId] = 'submenu_entertainment';
+
+  if (!access.allowed) {
+    bot.sendMessage(chatId, access.message, {
+      parse_mode: 'HTML',
+      ...keyboards.buildBreakKeyboard(access),
+    });
+    return;
+  }
+
+  const remaining = accessPolicy.getDailyGamesRemaining(session, config);
+  const intro = access.mode === 'junior'
+    ? '📌 Розділ <b>🎮 Перерва</b>\nДля 1–3 класу відкриті щоденне колесо, колекція карток, квести та дуелі знань.'
+    : `📌 Розділ <b>🎮 Перерва</b>\nІгри та чати відкриті.\nПартій у міні-іграх сьогодні: <b>${remaining}</b>.`;
+
+  bot.sendMessage(chatId, intro, {
+    parse_mode: 'HTML',
+    ...keyboards.buildBreakKeyboard(access),
+  });
 }
 
 function getSubjectHint(session) {
@@ -1129,6 +1152,16 @@ bot.on('callback_query', async (query) => {
   const user = query.from;
   const data = String(query.data || '');
 
+  if (data === 'break:first_test') {
+    await bot.answerCallbackQuery(query.id);
+    if (!session || session.step !== 'completed') {
+      await bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
+      return;
+    }
+    createTestHandler.startCreateTest(bot, chatId, session, userStates, config);
+    return;
+  }
+
   if (referralHandler.handleReferralCallback(bot, query, config)) {
     return;
   }
@@ -1706,8 +1739,22 @@ bot.on('message', async (msg) => {
     return;
   }
 
-  if (text === '🎮 Розваги') {
-    showSectionMenu(chatId, 'entertainment');
+  if (text === '🎮 Перерва' || text === '🎮 Розваги') {
+    showBreakSection(chatId, session);
+    return;
+  }
+
+  if (text === '🧠 Пройти перший тест') {
+    createTestHandler.startCreateTest(bot, chatId, session, userStates, config);
+    return;
+  }
+
+  if (text === '🃏 Колекція карток') {
+    if (session.step !== 'completed') {
+      bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
+      return;
+    }
+    await xpShopHandler.showInventory(bot, chatId, session, config);
     return;
   }
 
@@ -2012,9 +2059,9 @@ async function startBot() {
     { command: 'edit', description: 'Редагувати своє повідомлення в глобальному чаті (новий текст бачать усі)' },
     { command: 'chat', description: 'Приватний чат 1-на-1 через бота' },
     { command: 'endchat', description: 'Завершити приватний діалог' },
-    { command: 'roulette', description: 'Рулетка — ставка монетами, XP не змінюється' },
-    { command: 'poker', description: 'Покер — дро або холдем на монети' },
-    { command: 'daily_spin', description: 'Щоденна рулетка — безкоштовні монети' },
+    { command: 'roulette', description: 'Раунд удачі — фішки, XP не змінюється' },
+    { command: 'poker', description: 'Картковий клуб — картки на фішки' },
+    { command: 'daily_spin', description: 'Щоденне колесо — безкоштовні монети' },
     { command: 'set_level', description: 'Встановити рівень користувача (адмін)' },
     { command: 'ranks', description: 'Таблиця рангів (адмін)' },
     { command: 'set_rank', description: 'Змінити поріг XP для рівня (адмін)' },

@@ -1,12 +1,13 @@
 const pokerService = require('../services/pokerService');
 const economyService = require('../services/economyService');
+const accessPolicy = require('../services/accessPolicy');
 const { mainKeyboard } = require('../keyboards');
 
 const pokerDrafts = {};
 
 const pokerKeyboard = {
   reply_markup: {
-    keyboard: [['⬅️ Вийти з покеру']],
+    keyboard: [['⬅️ Вийти з Карткового клубу']],
     resize_keyboard: true,
   },
 };
@@ -16,11 +17,20 @@ function getSettings(config) {
 }
 
 function isPokerMenuText(text) {
-  return text === '🃏 Покер';
+  return text === accessPolicy.CARD_CLUB_BUTTON || text === '🃏 Покер';
 }
 
 function isLeavePokerText(text) {
-  return text === '⬅️ Вийти з покеру';
+  return text === '⬅️ Вийти з Карткового клубу' || text === '⬅️ Вийти з покеру';
+}
+
+function denyCardClub(bot, chatId, session) {
+  const block = accessPolicy.getGameBlock(session, 'card_club');
+  if (block.allowed) {
+    return false;
+  }
+  bot.sendMessage(chatId, block.message, accessPolicy.accessDeniedOptions(block));
+  return true;
 }
 
 function getDraft(userId) {
@@ -38,8 +48,8 @@ function clearDraft(userId) {
 function buildVariantKeyboard() {
   return {
     inline_keyboard: [
-      [{ text: '🂡 5-карточний Дро-покер', callback_data: 'poker:variant:draw' }],
-      [{ text: '🂠 Техаський Холдем', callback_data: 'poker:variant:holdem' }],
+      [{ text: '🂡 5 карток з обміном', callback_data: 'poker:variant:draw' }],
+      [{ text: '🂠 Спільний стіл', callback_data: 'poker:variant:holdem' }],
       [{ text: '⬅️ В меню', callback_data: 'poker:exit' }],
     ],
   };
@@ -67,7 +77,7 @@ function buildAfterHandKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: '🃏 Грати ще', callback_data: 'poker:menu' },
+        { text: '🃏 Ще партія', callback_data: 'poker:menu' },
         { text: '⬅️ В меню', callback_data: 'poker:exit' },
       ],
     ],
@@ -94,9 +104,9 @@ function buildDiscardKeyboard(draft) {
 
 function buildHoldemContinueKeyboard(stage) {
   const labels = {
-    preflop: 'Показати флоп (3 карти)',
-    flop: 'Показати терн',
-    turn: 'Показати рівер',
+    preflop: 'Відкрити 3 спільні карти',
+    flop: 'Відкрити 4-ту карту',
+    turn: 'Відкрити 5-ту карту',
     river: 'Розкрити карти суперника',
   };
   return {
@@ -110,23 +120,24 @@ function showPokerMenu(bot, chatId, session, config) {
   const balance = economyService.ensureCoins(session);
 
   const text = [
-    '🃏 <b>Покер</b>',
+    '🃏 <b>Картковий клуб</b>',
     '',
     `🪙 Баланс: <b>${balance} монет</b>`,
+    `Партій сьогодні: <b>${accessPolicy.getDailyGamesRemaining(session, config)}</b>`,
     'Навчальний XP у цій грі не змінюється.',
     '',
     '<b>Два види гри проти бота:</b>',
-    '• <b>5-карточний Дро-покер</b> — 5 карт, можна обміняти частину',
-    '• <b>Техаський Холдем</b> — 2 свої карти + 5 спільних на столі',
+    '• <b>5 карток з обміном</b> — 5 карт, можна обміняти частину',
+    '• <b>Спільний стіл</b> — 2 свої карти + 5 спільних на столі',
     '',
     '<b>Правила виплат:</b>',
-    `• ✅ Виграш: ставка × <b>x${multiplier}</b>`,
-    '• ❌ Програш: втрачаєш <b>всю ставку</b>',
-    '• 🤝 Нічия: ставка повертається',
+    `• ✅ Виграш: фішки раунду × <b>x${multiplier}</b>`,
+    '• ❌ Програш: втрачаєш <b>фішки цього раунду</b>',
+    '• 🤝 Нічия: фішки повертаються',
     '',
-    `Мін. ставка: ${settings.minBet || 5} 🪙 · Макс.: ${settings.maxBet || 5000} 🪙`,
+    `Мінімум фішок: ${settings.minBet || 5} 🪙 · Максимум: ${settings.maxBet || 5000} 🪙`,
     '',
-    'Обери вид покеру 👇',
+    'Обери вид гри 👇',
   ].join('\n');
 
   bot.sendMessage(chatId, text, {
@@ -143,7 +154,7 @@ function showBetMenu(bot, chatId, session, config, variant) {
     '',
     `🪙 Баланс: <b>${balance} монет</b>`,
     '',
-    'Обери суму ставки 👇',
+    'Обери кількість фішок 👇',
   ].join('\n');
 
   bot.sendMessage(chatId, text, {
@@ -153,16 +164,20 @@ function showBetMenu(bot, chatId, session, config, variant) {
 }
 
 function startPoker(bot, chatId, userId, session, userStates, config) {
+  if (denyCardClub(bot, chatId, session)) {
+    return false;
+  }
   userStates[chatId] = 'poker_menu';
   clearDraft(userId);
-  bot.sendMessage(chatId, '🃏 Режим покеру активний. Щоб вийти — «⬅️ Вийти з покеру».', pokerKeyboard);
+  bot.sendMessage(chatId, '🃏 Картковий клуб відкрито. Щоб вийти — «⬅️ Вийти з Карткового клубу».', pokerKeyboard);
   showPokerMenu(bot, chatId, session, config);
+  return true;
 }
 
 function leavePoker(bot, chatId, userId, userStates) {
   delete userStates[chatId];
   clearDraft(userId);
-  bot.sendMessage(chatId, '👋 Ти вийшов(ла) з покеру.', mainKeyboard);
+  bot.sendMessage(chatId, '👋 Ти вийшов(ла) з Карткового клубу.', mainKeyboard);
 }
 
 function clearPokerState(chatId, userId, userStates) {
@@ -186,7 +201,9 @@ async function settleHand(bot, chatId, userId, session, draft, config, saveSessi
   const result = pokerService.resolveShowdown(draft, draft.bet, config);
   const coinResult = applyHandResult(userId, session, result);
   if (!coinResult.ok) {
-    await bot.sendMessage(chatId, coinResult.message || 'Недостатньо монет для ставки.', pokerKeyboard);
+    accessPolicy.refundDailyGame(session, config);
+    saveSession(userId, session);
+    await bot.sendMessage(chatId, coinResult.message || 'Недостатньо монет на цей раунд.', pokerKeyboard);
     return;
   }
   saveSession(userId, session);
@@ -201,7 +218,7 @@ async function settleHand(bot, chatId, userId, session, draft, config, saveSessi
   } else if (result.outcome === 'loss') {
     outcomeLine = `😔 <b>Програш</b> −${draft.bet} монет`;
   } else {
-    outcomeLine = '🤝 <b>Нічия</b> — ставка повернута';
+    outcomeLine = '🤝 <b>Нічия</b> — фішки повернуто';
   }
 
   const lines = [
@@ -218,7 +235,7 @@ async function settleHand(bot, chatId, userId, session, draft, config, saveSessi
     `Бот: <b>${pokerService.formatCards(draft.aiCards)}</b>`,
     `Комбінація бота: <b>${result.aiHand.name}</b>`,
     '',
-    `Ставка: <b>${draft.bet} монет</b>`,
+    `Фішки раунду: <b>${draft.bet}</b>`,
     outcomeLine,
     `Новий баланс: <b>${session.coins} 🪙</b>`
   );
@@ -249,7 +266,20 @@ async function settleHand(bot, chatId, userId, session, draft, config, saveSessi
   await bot.sendMessage(chatId, text, options);
 }
 
-async function beginDrawRound(bot, chatId, userId, session, bet, config, userStates) {
+async function beginDrawRound(bot, chatId, userId, session, bet, config, userStates, saveSession) {
+  const slot = accessPolicy.reserveDailyGame(session, config);
+  if (!slot.ok) {
+    userStates[chatId] = 'poker_menu';
+    await bot.sendMessage(chatId, slot.message, {
+      parse_mode: 'HTML',
+      ...pokerKeyboard,
+    });
+    return false;
+  }
+  if (typeof saveSession === 'function') {
+    saveSession(userId, session);
+  }
+
   const hand = pokerService.startDrawHand();
   const draft = {
     ...hand,
@@ -260,9 +290,9 @@ async function beginDrawRound(bot, chatId, userId, session, bet, config, userSta
   userStates[chatId] = 'poker_draw_discard';
 
   const text = [
-    '🂡 <b>Дро-покер</b>',
+    '🂡 <b>5 карток з обміном</b>',
     '',
-    `Ставка: <b>${bet} монет</b>`,
+    `Фішки раунду: <b>${bet}</b>`,
     `Твої карти: <b>${pokerService.formatCards(draft.playerCards)}</b>`,
     '',
     'Натисни на карти, які хочеш <b>скинути</b> (❌), потім «Обміняти».',
@@ -275,17 +305,30 @@ async function beginDrawRound(bot, chatId, userId, session, bet, config, userSta
   });
 }
 
-async function beginHoldemRound(bot, chatId, userId, session, bet, config, userStates) {
+async function beginHoldemRound(bot, chatId, userId, session, bet, config, userStates, saveSession) {
+  const slot = accessPolicy.reserveDailyGame(session, config);
+  if (!slot.ok) {
+    userStates[chatId] = 'poker_menu';
+    await bot.sendMessage(chatId, slot.message, {
+      parse_mode: 'HTML',
+      ...pokerKeyboard,
+    });
+    return false;
+  }
+  if (typeof saveSession === 'function') {
+    saveSession(userId, session);
+  }
+
   const hand = pokerService.startHoldemHand();
   const draft = { ...hand, bet };
   setDraft(userId, draft);
   userStates[chatId] = 'poker_holdem';
 
   const text = [
-    '🂠 <b>Техаський Холдем</b>',
+    '🂠 <b>Спільний стіл</b>',
     '',
-    `Ставка: <b>${bet} монет</b>`,
-    `Твої карти (hole): <b>${pokerService.formatCards(draft.playerCards)}</b>`,
+    `Фішки раунду: <b>${bet}</b>`,
+    `Твої закриті карти: <b>${pokerService.formatCards(draft.playerCards)}</b>`,
     'Карти бота: <b>🂠 🂠</b>',
     'Стіл: —',
     '',
@@ -300,9 +343,9 @@ async function beginHoldemRound(bot, chatId, userId, session, bet, config, userS
 
 function holdemBoardText(draft) {
   return [
-    '🂠 <b>Техаський Холдем</b>',
+    '🂠 <b>Спільний стіл</b>',
     '',
-    `Ставка: <b>${draft.bet} монет</b>`,
+    `Фішки раунду: <b>${draft.bet}</b>`,
     `Твої карти: <b>${pokerService.formatCards(draft.playerCards)}</b>`,
     'Карти бота: <b>🂠 🂠</b>',
     `Стіл (${draft.stage}): <b>${pokerService.formatCards(draft.community) || '—'}</b>`,
@@ -324,6 +367,11 @@ async function handlePokerMessage(bot, chatId, userId, text, session, userStates
     return true;
   }
 
+  if (denyCardClub(bot, chatId, session)) {
+    clearPokerState(chatId, userId, userStates);
+    return true;
+  }
+
   const amount = parseInt(String(text).replace(/\s/g, ''), 10);
   const validation = pokerService.validateBet(amount, session, config);
   if (!validation.ok) {
@@ -339,9 +387,9 @@ async function handlePokerMessage(bot, chatId, userId, text, session, userStates
   setDraft(userId, { ...(draft || {}), variant, bet: validation.bet });
 
   if (variant === 'holdem') {
-    await beginHoldemRound(bot, chatId, userId, session, validation.bet, config, userStates);
+    await beginHoldemRound(bot, chatId, userId, session, validation.bet, config, userStates, saveSession);
   } else {
-    await beginDrawRound(bot, chatId, userId, session, validation.bet, config, userStates);
+    await beginDrawRound(bot, chatId, userId, session, validation.bet, config, userStates, saveSession);
   }
   return true;
 }
@@ -359,6 +407,11 @@ async function handlePokerCallback(bot, query, session, userStates, config, save
   const action = parts[1];
 
   await bot.answerCallbackQuery(query.id);
+
+  if (action !== 'exit' && denyCardClub(bot, chatId, session)) {
+    clearPokerState(chatId, userId, userStates);
+    return true;
+  }
 
   if (action === 'exit') {
     leavePoker(bot, chatId, userId, userStates);
@@ -410,9 +463,9 @@ async function handlePokerCallback(bot, query, session, userStates, config, save
     setDraft(userId, { ...(draft || {}), variant, bet: validation.bet });
 
     if (variant === 'holdem') {
-      await beginHoldemRound(bot, chatId, userId, session, validation.bet, config, userStates);
+      await beginHoldemRound(bot, chatId, userId, session, validation.bet, config, userStates, saveSession);
     } else {
-      await beginDrawRound(bot, chatId, userId, session, validation.bet, config, userStates);
+      await beginDrawRound(bot, chatId, userId, session, validation.bet, config, userStates, saveSession);
     }
     return true;
   }
@@ -430,9 +483,9 @@ async function handlePokerCallback(bot, query, session, userStates, config, save
     setDraft(userId, draft);
 
     const text = [
-      '🂡 <b>Дро-покер</b>',
+      '🂡 <b>5 карток з обміном</b>',
       '',
-      `Ставка: <b>${draft.bet} монет</b>`,
+      `Фішки раунду: <b>${draft.bet}</b>`,
       `Твої карти: <b>${pokerService.formatCards(draft.playerCards)}</b>`,
       '',
       '❌ = скинути · ✅ = залишити',

@@ -7,7 +7,8 @@ test('support knowledge includes roulette, daily spin and global chat', () => {
   const knowledge = buildBotKnowledge(config);
 
   assert.match(knowledge, /Щоденна рулетка/);
-  assert.match(knowledge, /Рулетка XP/);
+  assert.match(knowledge, /Раунд удачі/);
+  assert.match(knowledge, /Картковий клуб/);
   assert.match(knowledge, /Глобальний чат/);
   assert.match(knowledge, /\/daily_spin/);
   assert.match(knowledge, /\/roulette/);

@@ -1,10 +1,19 @@
 const { getSubjectsForClass } = require('../subjects');
+const {
+  BREAK_BUTTON,
+  LUCK_ROUND_BUTTON,
+  CARD_CLUB_BUTTON,
+  DAILY_WHEEL_BUTTON,
+  CARD_COLLECTION_BUTTON,
+  QUESTS_BUTTON,
+  DUEL_BUTTON,
+} = require('../services/accessPolicy');
 
 const mainKeyboard = {
   reply_markup: {
     keyboard: [
       ['📚 Навчання', '🏆 Нагороди'],
-      ['🎮 Розваги', '⚙️ Сервіс'],
+      [BREAK_BUTTON, '⚙️ Сервіс'],
     ],
     resize_keyboard: true,
     one_time_keyboard: false,
@@ -29,7 +38,7 @@ const educationKeyboard = {
 const rewardsKeyboard = {
   reply_markup: {
     keyboard: [
-      ['🎁 Забрати нагороду', '🎡 Щоденна рулетка', '⭐ Premium'],
+      ['🎁 Забрати нагороду', DAILY_WHEEL_BUTTON, '⭐ Premium'],
       ['🛒 Магазин XP', '🏆 Лідерборд', '⬅️ Назад'],
     ],
     resize_keyboard: true,
@@ -41,13 +50,46 @@ const entertainmentKeyboard = {
   reply_markup: {
     keyboard: [
       ['👥 Запросити друга', '🌐 Глобальний чат', '💬 Приватний чат'],
-      ['🎰 Рулетка XP'],
-      ['🃏 Покер', '⚙️ Допомога', '⬅️ Назад'],
+      [LUCK_ROUND_BUTTON, CARD_CLUB_BUTTON],
+      [DAILY_WHEEL_BUTTON, '⚙️ Допомога', '⬅️ Назад'],
     ],
     resize_keyboard: true,
     one_time_keyboard: false,
   },
 };
+
+function buildBreakKeyboard(access) {
+  if (!access?.allowed) {
+    const rows = [];
+    if (access?.button) {
+      rows.push([access.button]);
+    }
+    rows.push(['⬅️ Назад']);
+    return {
+      reply_markup: {
+        keyboard: rows,
+        resize_keyboard: true,
+        one_time_keyboard: false,
+      },
+    };
+  }
+
+  if (access.mode === 'junior') {
+    return {
+      reply_markup: {
+        keyboard: [
+          [DAILY_WHEEL_BUTTON, CARD_COLLECTION_BUTTON],
+          [QUESTS_BUTTON, DUEL_BUTTON],
+          ['⬅️ Назад'],
+        ],
+        resize_keyboard: true,
+        one_time_keyboard: false,
+      },
+    };
+  }
+
+  return entertainmentKeyboard;
+}
 
 const serviceKeyboard = {
   reply_markup: {
@@ -114,6 +156,7 @@ module.exports = {
   educationKeyboard,
   rewardsKeyboard,
   entertainmentKeyboard,
+  buildBreakKeyboard,
   serviceKeyboard,
   backKeyboard,
   getActionKeyboard,
