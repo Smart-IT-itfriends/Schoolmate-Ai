@@ -15,6 +15,7 @@ function startRegistration(bot, chatId, user, isReregister = false, referralPayl
     startedAt: new Date().toISOString(),
     completedAt: previousSession?.completedAt || null,
     xp: previousSession?.xp || 0,
+    coins: previousSession?.coins || 0,
     level: previousSession?.level || 1,
     totalAiRequests: previousSession?.totalAiRequests || 0,
     dailyStreak: previousSession?.dailyStreak || 0,

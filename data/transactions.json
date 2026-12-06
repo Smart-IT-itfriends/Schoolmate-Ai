@@ -1,0 +1,29 @@
+[
+  {
+    "id": "b069709d-e7da-4807-ab4a-a61175c6d1ea",
+    "userId": "8759683710",
+    "currency": "coins",
+    "amount": 10,
+    "signedAmount": 10,
+    "balanceAfter": 10,
+    "direction": "credit",
+    "reason": "explain_topic",
+    "meta": {},
+    "createdAt": "2026-12-06T13:42:36.974Z"
+  },
+  {
+    "id": "a0df002c-9c8e-4a6e-8933-70eb05c6a544",
+    "userId": "8759683710",
+    "currency": "coins",
+    "amount": 20,
+    "signedAmount": 20,
+    "balanceAfter": 30,
+    "direction": "credit",
+    "reason": "quiz",
+    "meta": {
+      "score": 4,
+      "total": 5
+    },
+    "createdAt": "2026-12-06T13:44:55.665Z"
+  }
+]

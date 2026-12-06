@@ -1,6 +1,5 @@
 const rouletteService = require('../services/rouletteService');
-const rankService = require('../services/rankService');
-const leaderboardService = require('../services/leaderboardService');
+const economyService = require('../services/economyService');
 const { mainKeyboard } = require('../keyboards');
 
 const rouletteDrafts = {};
@@ -30,7 +29,7 @@ function buildBetKeyboard(config) {
   for (let i = 0; i < presets.length; i += 3) {
     rows.push(
       presets.slice(i, i + 3).map((amount) => ({
-        text: `${amount} XP`,
+        text: `${amount} 🪙`,
         callback_data: `roulette:bet:${amount}`,
       }))
     );
@@ -64,21 +63,22 @@ function buildAfterSpinKeyboard() {
 function showRouletteMenu(bot, chatId, session, config) {
   const settings = getSettings(config);
   const multiplier = settings.winMultiplier ?? settings.winProfitPercent ?? 1.5;
-  const balance = session.xp || 0;
+  const balance = economyService.ensureCoins(session);
 
   const text = [
-    '🎰 <b>Рулетка XP</b>',
+    '🎰 <b>Рулетка</b>',
     '',
-    `💰 Твій баланс: <b>${balance} XP</b>`,
+    `🪙 Баланс: <b>${balance} монет</b>`,
+    'Навчальний XP у цій грі не змінюється.',
     '',
     '<b>Правила:</b>',
-    `• Обери ставку в XP`,
-    `• Обери колір: 🔴 червоне або ⚫ чорне`,
+    '• Обери ставку в монетах',
+    '• Обери колір: 🔴 червоне або ⚫ чорне',
     `• ✅ Виграш: ставка × <b>x${multiplier}</b>`,
-    `• ❌ Програш: втрачаєш <b>всю ставку</b>`,
-    `• 🟢 Випаде 0 — програш обох кольорів`,
+    '• ❌ Програш: втрачаєш <b>всю ставку</b>',
+    '• 🟢 Випаде 0 — програш обох кольорів',
     '',
-    `Мін. ставка: ${settings.minBet || 5} XP · Макс.: ${settings.maxBet || 5000} XP`,
+    `Мін. ставка: ${settings.minBet || 5} 🪙 · Макс.: ${settings.maxBet || 5000} 🪙`,
     '',
     'Обери суму ставки 👇',
   ].join('\n');
@@ -109,11 +109,10 @@ function clearRouletteState(chatId, userId, userStates) {
   delete rouletteDrafts[userId];
 }
 
-function applySpinResult(session, result, config) {
-  if (result.won) {
-    return rankService.applyXpChange(session, result.profit, config);
-  }
-  return rankService.applyXpChange(session, result.netChange, config);
+function applySpinResult(userId, session, result) {
+  const delta = result.won ? result.profit : result.netChange;
+  const reason = result.won ? 'roulette_win' : 'roulette_loss';
+  return economyService.applyGameDelta(userId, session, delta, reason, { game: 'roulette' });
 }
 
 async function performSpin(bot, chatId, userId, session, bet, color, config, saveSession) {
@@ -130,11 +129,12 @@ async function performSpin(bot, chatId, userId, session, bet, color, config, sav
   await new Promise((resolve) => setTimeout(resolve, 1400));
 
   const result = rouletteService.resolveSpin(validation.bet, color, config);
-  const xpResult = applySpinResult(session, result, config);
-  if (result.won && result.profit > 0) {
-    leaderboardService.recordXpChange(session, result.profit);
+  const coinResult = applySpinResult(userId, session, result);
+  if (!coinResult.ok) {
+    await bot.sendMessage(chatId, coinResult.message || 'Недостатньо монет для ставки.', rouletteKeyboard);
+    return;
   }
-  saveSession(userId, session, { levelBefore: xpResult.oldLevel });
+  saveSession(userId, session);
 
   const wheelLabel = rouletteService.colorLabel(result.wheel.color);
   const chosenLabel = rouletteService.colorLabel(color);
@@ -148,9 +148,9 @@ async function performSpin(bot, chatId, userId, session, bet, color, config, sav
       '',
       `Колесо: <b>${result.wheel.pocket}</b> · ${wheelLabel}`,
       `Твій вибір: ${chosenLabel}`,
-      `Ставка: <b>${validation.bet} XP</b>`,
-      `Виграш (x${multiplier}): <b>+${result.profit} XP</b>`,
-      `Новий баланс: <b>${session.xp} XP</b>`,
+      `Ставка: <b>${validation.bet} монет</b>`,
+      `Виграш (x${multiplier}): <b>+${result.profit} монет</b>`,
+      `Новий баланс: <b>${session.coins} 🪙</b>`,
     ].join('\n');
   } else {
     outcomeText = [
@@ -158,8 +158,8 @@ async function performSpin(bot, chatId, userId, session, bet, color, config, sav
       '',
       `Колесо: <b>${result.wheel.pocket}</b> · ${wheelLabel}`,
       `Твій вибір: ${chosenLabel}`,
-      `Ставка втрачена: <b>-${validation.bet} XP</b>`,
-      `Новий баланс: <b>${session.xp} XP</b>`,
+      `Ставка втрачена: <b>-${validation.bet} монет</b>`,
+      `Новий баланс: <b>${session.coins} 🪙</b>`,
     ].join('\n');
   }
 
@@ -204,7 +204,7 @@ async function handleRouletteMessage(bot, chatId, userId, text, session, userSta
 
   await bot.sendMessage(
     chatId,
-    `Ставка: <b>${validation.bet} XP</b>\n\nОбери колір 👇`,
+    `Ставка: <b>${validation.bet} монет</b>\n\nОбери колір 👇`,
     {
       parse_mode: 'HTML',
       reply_markup: buildColorKeyboard(validation.bet),
@@ -254,7 +254,7 @@ async function handleRouletteCallback(bot, query, session, userStates, config, s
 
     await bot.sendMessage(
       chatId,
-      `Ставка: <b>${bet} XP</b>\n\nОбери колір 👇`,
+      `Ставка: <b>${bet} монет</b>\n\nОбери колір 👇`,
       {
         parse_mode: 'HTML',
         reply_markup: buildColorKeyboard(bet),

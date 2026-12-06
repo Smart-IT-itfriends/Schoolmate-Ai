@@ -1,6 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const os = require('os');
+const path = require('path');
+
+process.env.TRANSACTIONS_FILE = path.join(os.tmpdir(), `schoolmate-poker-${process.pid}.json`);
+
 const poker = require('../services/pokerService');
+const economyService = require('../services/economyService');
 
 const config = {
   poker: {
@@ -14,10 +20,29 @@ function card(rank, suit) {
   return { rank, suit };
 }
 
-test('validateBet checks balance and limits', () => {
-  assert.equal(poker.validateBet(5, { xp: 100 }, config).ok, false);
-  assert.equal(poker.validateBet(50, { xp: 100 }, config).ok, true);
-  assert.equal(poker.validateBet(200, { xp: 100 }, config).ok, false);
+test('validateBet checks coin balance and limits', () => {
+  assert.equal(poker.validateBet(5, { coins: 100, xp: 400 }, config).ok, false);
+  assert.equal(poker.validateBet(50, { coins: 100, xp: 0 }, config).ok, true);
+  assert.equal(poker.validateBet(200, { coins: 100, xp: 900 }, config).ok, false);
+});
+
+test('poker settlement changes only coins and never decreases xp', () => {
+  const session = { xp: 640, level: 3, coins: 200 };
+  const loss = economyService.applyGameDelta('poker-user', session, -80, 'poker_loss', { game: 'poker' });
+  assert.equal(loss.ok, true);
+  assert.equal(session.coins, 120);
+  assert.equal(session.xp, 640);
+  assert.equal(session.level, 3);
+
+  const win = economyService.applyGameDelta('poker-user', session, 150, 'poker_win', { game: 'poker' });
+  assert.equal(win.ok, true);
+  assert.equal(session.coins, 270);
+  assert.equal(session.xp, 640);
+
+  const txs = economyService.listTransactions('poker-user');
+  assert.equal(txs.filter((tx) => tx.direction === 'debit').length, 1);
+  assert.equal(txs.filter((tx) => tx.direction === 'credit').length, 1);
+  assert.ok(txs.every((tx) => tx.currency === 'coins'));
 });
 
 test('evaluateFive detects royal flush and pairs', () => {

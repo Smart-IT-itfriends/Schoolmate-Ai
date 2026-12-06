@@ -60,6 +60,7 @@ function getUserCard(session, userId) {
     `<b>Клас:</b> ${session.class || 'Невідомо'}`,
     `<b>Предмет:</b> ${session.selectedSubject || 'Не обрано'}`,
     `<b>XP:</b> ${session.xp || 0}`,
+    `<b>Монети:</b> ${session.coins || 0}`,
     `<b>Рівень:</b> ${session.level || rankService.calculateLevel(session.xp || 0, config).currentLevel}`,
     `<b>Ранг:</b> ${rankService.calculateLevel(session.xp || 0, config).currentRankTitle}`,
     `<b>Premium:</b> ${isPremium(session) ? '⭐ Так' : 'Ні'}`,

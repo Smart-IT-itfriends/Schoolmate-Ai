@@ -1,6 +1,6 @@
 const config = require('../config');
 const userService = require('./userService');
-const rankService = require('./rankService');
+const economyService = require('./economyService');
 
 const locks = new Map();
 
@@ -217,16 +217,25 @@ async function purchaseProduct(userId, productId) {
       return { ok: false, error: 'owned' };
     }
 
-    const balance = session.xp || 0;
+    const balance = economyService.ensureCoins(session);
     if (balance < product.cost) {
       return { ok: false, error: 'insufficient', balance, cost: product.cost };
     }
 
-    const xpResult = rankService.applyXpChange(session, -product.cost, config);
-    const granted = applyProductGrant(session, product);
-    userService.saveSession(userId, session, { levelBefore: xpResult.oldLevel });
+    const xpBefore = session.xp;
+    const coinResult = economyService.spendCoins(userId, session, product.cost, 'shop_purchase', {
+      productId: product.id,
+      productType: product.type,
+    });
+    if (!coinResult.ok) {
+      return { ok: false, error: coinResult.error || 'insufficient', balance: coinResult.balance, cost: product.cost };
+    }
+    session.xp = xpBefore;
 
-    return { ok: true, session, product, granted, balance: session.xp };
+    const granted = applyProductGrant(session, product);
+    userService.saveSession(userId, session);
+
+    return { ok: true, session, product, granted, balance: session.coins };
   } finally {
     locks.delete(userId);
   }

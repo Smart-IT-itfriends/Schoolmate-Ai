@@ -10,7 +10,7 @@ const KNOWLEDGE_MD_PATH = path.join(__dirname, '..', 'docs', 'ai-support-knowled
 function formatDailySpinRewards(config) {
   const rewards = config?.dailySpin?.rewards || [];
   if (!rewards.length) {
-    return '• +10 XP, +25 XP, +50 XP, 🧊 заморозка стріку або нічого';
+    return '• +10 монет, +25 монет, +50 монет, 🧊 заморозка стріку або нічого';
   }
   return rewards.map((item) => `• ${item.label}`).join('\n');
 }
@@ -25,7 +25,9 @@ function applyKnowledgePlaceholders(template, config) {
     '{{CHEATSHEET_COST}}': String(config.cheatsheet?.cost ?? 500),
     '{{FREEZE_COST}}': String(config.punishment?.freezeItemCost ?? 100),
     '{{DAILY_SPIN_REWARDS}}': formatDailySpinRewards(config),
-    '{{DAILY_SPIN_FREEZE_FALLBACK}}': String(config.dailySpin?.freezeFallbackXp ?? 15),
+    '{{DAILY_SPIN_FREEZE_FALLBACK}}': String(
+      config.dailySpin?.freezeFallbackCoins ?? config.dailySpin?.freezeFallbackXp ?? 15
+    ),
     '{{ROULETTE_WIN_MULT}}': String(roulette.winMultiplier ?? roulette.winProfitPercent ?? 1.5),
     '{{ROULETTE_MIN}}': String(roulette.minBet ?? 5),
     '{{ROULETTE_MAX}}': String(roulette.maxBet ?? 5000),

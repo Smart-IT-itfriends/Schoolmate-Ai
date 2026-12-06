@@ -3,8 +3,7 @@ const http = require('http');
 const { getActionKeyboard, backKeyboard } = require('../keyboards');
 const { askAI, AIServiceError } = require('../services/aiService');
 const userService = require('../services/userService');
-const leaderboardService = require('../services/leaderboardService');
-const rankService = require('../services/rankService');
+const economyService = require('../services/economyService');
 const questHandler = require('./quests');
 const xpShopService = require('../services/xpShopService');
 
@@ -284,10 +283,13 @@ async function finishQuiz(bot, chatId, userId, session, userStates, config, save
   const doubleXp = isDoubleXpActive(session);
   const earnedXp = doubleXp ? baseXp * 2 : baseXp;
 
-  const xpResult = rankService.applyXpChange(session, earnedXp, config);
-  if (earnedXp > 0) {
-    leaderboardService.recordXpChange(session, earnedXp);
-  }
+  const coinAmount = economyService.learningCoinsForXp(earnedXp, config);
+  const granted = economyService.grantLearningReward(userId, session, {
+    xp: earnedXp,
+    coins: coinAmount,
+    reason: 'quiz',
+    meta: { score, total },
+  });
   userService.recordTestCompleted(session);
 
   if (doubleXp && earnedXp > 0) {
@@ -295,7 +297,7 @@ async function finishQuiz(bot, chatId, userId, session, userStates, config, save
     delete session.buffExpiresAt;
   }
 
-  saveSession(userId, session, { levelBefore: xpResult.oldLevel });
+  saveSession(userId, session, { levelBefore: granted.xpResult?.oldLevel });
 
   if (!stoppedEarly) {
     questHandler.applyQuestTrigger(bot, chatId, userId, 'complete_test', session, saveSession);
@@ -313,8 +315,9 @@ async function finishQuiz(bot, chatId, userId, session, userStates, config, save
     '',
     `✅ Правильних: <b>${score}</b> / <b>${total}</b>`,
     stoppedEarly ? `Відповіли на: <b>${Math.min(answeredCount, total)}</b> з ${total}` : null,
-    `🏅 XP за тест: <b>+${earnedXp}</b>${doubleXp ? ' (x2 бонус)' : ''}`,
-    `Твій XP зараз: <b>${session.xp}</b>`,
+    `⭐ XP за тест: <b>+${earnedXp}</b>${doubleXp ? ' (x2 бонус)' : ''}`,
+    `🪙 Монети за тест: <b>+${coinAmount}</b>`,
+    `⭐ XP: <b>${session.xp}</b> · 🪙 Монети: <b>${session.coins || 0}</b>`,
   ]
     .filter((line) => line !== null)
     .join('\n');

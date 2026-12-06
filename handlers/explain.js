@@ -37,6 +37,7 @@ async function handleExplainTopic(bot, chatId, topic, session) {
         ...getActionKeyboard(session),
       }
     );
+    return true;
   } catch (error) {
     console.error('Explain topic error:', error);
     bot.userStates[chatId] = 'subject_selected';
@@ -45,6 +46,7 @@ async function handleExplainTopic(bot, chatId, topic, session) {
       'Не вдалося отримати пояснення. Спробуй ще раз пізніше.',
       getActionKeyboard(session)
     );
+    return false;
   }
 }
 

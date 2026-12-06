@@ -1,10 +1,10 @@
-const leaderboardService = require('./leaderboardService');
 const rankService = require('./rankService');
+const economyService = require('./economyService');
 
 const DEFAULT_REWARDS = [
   { id: 'nothing', label: 'Нічого 😔', weight: 35, type: 'none' },
-  { id: 'xp_10', label: '+10 XP', weight: 40, type: 'xp', amount: 10 },
-  { id: 'xp_25', label: '+25 XP', weight: 15, type: 'xp', amount: 25 },
+  { id: 'coins_10', label: '+10 монет', weight: 40, type: 'coins', amount: 10 },
+  { id: 'coins_25', label: '+25 монет', weight: 15, type: 'coins', amount: 25 },
   { id: 'freeze', label: '🧊 Заморозка стріку', weight: 10, type: 'freeze' },
 ];
 
@@ -48,17 +48,20 @@ function pickReward(config) {
   return rewards[rewards.length - 1];
 }
 
-function applyReward(session, reward, config) {
+function applyReward(session, reward, config, userId) {
   const item = reward || { type: 'none', label: 'Нічого' };
 
-  if (item.type === 'xp') {
+  if (item.type === 'xp' || item.type === 'coins') {
     const amount = Number(item.amount) || 0;
-    rankService.applyXpChange(session, amount, config);
+    const xpBefore = session.xp;
+    const levelBefore = session.level;
     if (amount > 0) {
-      leaderboardService.recordXpChange(session, amount);
+      economyService.addCoins(userId, session, amount, 'daily_spin', { rewardId: item.id || null });
     }
+    session.xp = xpBefore;
+    session.level = levelBefore;
     return {
-      type: 'xp',
+      type: 'coins',
       label: item.label,
       amount,
       message: `🎉 Ти виграв <b>${item.label}</b>!`,
@@ -67,14 +70,18 @@ function applyReward(session, reward, config) {
 
   if (item.type === 'freeze') {
     if (session.hasFreezeItem) {
-      const fallbackXp = Number(config?.dailySpin?.freezeFallbackXp || 15);
-      rankService.applyXpChange(session, fallbackXp, config);
-      leaderboardService.recordXpChange(session, fallbackXp);
+      const spinConfig = config?.dailySpin || {};
+      const fallbackCoins = Number(spinConfig.freezeFallbackCoins ?? spinConfig.freezeFallbackXp ?? 15);
+      const xpBefore = session.xp;
+      const levelBefore = session.level;
+      economyService.addCoins(userId, session, fallbackCoins, 'daily_spin_freeze_fallback');
+      session.xp = xpBefore;
+      session.level = levelBefore;
       return {
-        type: 'xp',
-        label: `+${fallbackXp} XP`,
-        amount: fallbackXp,
-        message: `🧊 Заморозка вже є в інвентарі — замість неї <b>+${fallbackXp} XP</b>!`,
+        type: 'coins',
+        label: `+${fallbackCoins} монет`,
+        amount: fallbackCoins,
+        message: `🧊 Заморозка вже є в інвентарі — замість неї <b>+${fallbackCoins} монет</b>!`,
       };
     }
 
@@ -93,7 +100,7 @@ function applyReward(session, reward, config) {
   };
 }
 
-function spinDaily(session, config) {
+function spinDaily(session, config, userId) {
   if (!canSpinToday(session)) {
     return {
       ok: false,
@@ -103,7 +110,7 @@ function spinDaily(session, config) {
 
   const levelBefore = rankService.calculateLevel(session.xp || 0, config).currentLevel;
   const reward = pickReward(config);
-  const applied = applyReward(session, reward, config);
+  const applied = applyReward(session, reward, config, userId || session?.telegramId);
   session.lastDailySpinDate = new Date().toISOString();
 
   return {

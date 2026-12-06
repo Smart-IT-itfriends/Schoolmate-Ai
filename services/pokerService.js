@@ -219,15 +219,15 @@ function validateBet(amount, session, config) {
     return { ok: false, message: 'Введи коректну суму ставки (ціле число).' };
   }
   if (bet < minBet) {
-    return { ok: false, message: `Мінімальна ставка: ${minBet} XP.` };
+    return { ok: false, message: `Мінімальна ставка: ${minBet} монет.` };
   }
   if (bet > maxBet) {
-    return { ok: false, message: `Максимальна ставка: ${maxBet} XP.` };
+    return { ok: false, message: `Максимальна ставка: ${maxBet} монет.` };
   }
 
-  const balance = Number.isFinite(session?.xp) ? session.xp : 0;
+  const balance = Number.isFinite(session?.coins) ? session.coins : 0;
   if (bet > balance) {
-    return { ok: false, message: `Недостатньо XP. У тебе ${balance} XP.` };
+    return { ok: false, message: `Недостатньо монет. У тебе ${balance} 🪙.` };
   }
 
   return { ok: true, bet: Math.floor(bet) };

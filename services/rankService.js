@@ -197,11 +197,13 @@ function setLevel(session, targetLevel, config) {
 function buildProfileRankBlock(session, config, username) {
   const stats = calculateLevel(session?.xp || 0, config);
   const userLabel = username ? `@${username}` : (session?.name || 'користувач');
+  const coins = Number.isFinite(Number(session?.coins)) ? Math.max(0, Math.floor(Number(session.coins))) : 0;
 
   return [
     `👤 <b>Профіль:</b> ${userLabel}`,
     `🎖 <b>Ранг:</b> [Lvl ${stats.currentLevel}] ${stats.rankBadge} ${stats.currentRankTitle}`,
-    `⭐ <b>XP:</b> ${stats.xp}${stats.isMaxLevel ? '' : ` / ${stats.nextLevelXp}`}`,
+    `⭐ <b>XP / Рівень:</b> ${stats.xp}${stats.isMaxLevel ? '' : ` / ${stats.nextLevelXp}`} · Lvl ${stats.currentLevel}`,
+    `🪙 <b>Монети:</b> ${coins}`,
     `📊 <b>Прогрес:</b> ${buildProgressBar(stats.progressPercent)}`,
     stats.isMaxLevel
       ? '🏆 Ти досяг(ла) максимального рівня!'

@@ -1,6 +1,5 @@
 const pokerService = require('../services/pokerService');
-const rankService = require('../services/rankService');
-const leaderboardService = require('../services/leaderboardService');
+const economyService = require('../services/economyService');
 const { mainKeyboard } = require('../keyboards');
 
 const pokerDrafts = {};
@@ -52,7 +51,7 @@ function buildBetKeyboard(config) {
   for (let i = 0; i < presets.length; i += 3) {
     rows.push(
       presets.slice(i, i + 3).map((amount) => ({
-        text: `${amount} XP`,
+        text: `${amount} 🪙`,
         callback_data: `poker:bet:${amount}`,
       }))
     );
@@ -108,12 +107,13 @@ function buildHoldemContinueKeyboard(stage) {
 function showPokerMenu(bot, chatId, session, config) {
   const settings = getSettings(config);
   const multiplier = settings.winMultiplier ?? 1.5;
-  const balance = session.xp || 0;
+  const balance = economyService.ensureCoins(session);
 
   const text = [
-    '🃏 <b>Покер XP</b>',
+    '🃏 <b>Покер</b>',
     '',
-    `💰 Твій баланс: <b>${balance} XP</b>`,
+    `🪙 Баланс: <b>${balance} монет</b>`,
+    'Навчальний XP у цій грі не змінюється.',
     '',
     '<b>Два види гри проти бота:</b>',
     '• <b>5-карточний Дро-покер</b> — 5 карт, можна обміняти частину',
@@ -124,7 +124,7 @@ function showPokerMenu(bot, chatId, session, config) {
     '• ❌ Програш: втрачаєш <b>всю ставку</b>',
     '• 🤝 Нічия: ставка повертається',
     '',
-    `Мін. ставка: ${settings.minBet || 5} XP · Макс.: ${settings.maxBet || 5000} XP`,
+    `Мін. ставка: ${settings.minBet || 5} 🪙 · Макс.: ${settings.maxBet || 5000} 🪙`,
     '',
     'Обери вид покеру 👇',
   ].join('\n');
@@ -137,11 +137,11 @@ function showPokerMenu(bot, chatId, session, config) {
 
 function showBetMenu(bot, chatId, session, config, variant) {
   const label = pokerService.variantLabel(variant);
-  const balance = session.xp || 0;
+  const balance = economyService.ensureCoins(session);
   const text = [
     `🃏 <b>${label}</b>`,
     '',
-    `💰 Баланс: <b>${balance} XP</b>`,
+    `🪙 Баланс: <b>${balance} монет</b>`,
     '',
     'Обери суму ставки 👇',
   ].join('\n');
@@ -172,23 +172,24 @@ function clearPokerState(chatId, userId, userStates) {
   clearDraft(userId);
 }
 
-function applyHandResult(session, result, config) {
+function applyHandResult(userId, session, result) {
   if (result.outcome === 'win') {
-    return rankService.applyXpChange(session, result.profit, config);
+    return economyService.applyGameDelta(userId, session, result.profit, 'poker_win', { game: 'poker' });
   }
   if (result.outcome === 'loss') {
-    return rankService.applyXpChange(session, result.netChange, config);
+    return economyService.applyGameDelta(userId, session, result.netChange, 'poker_loss', { game: 'poker' });
   }
-  return rankService.applyXpChange(session, 0, config);
+  return { ok: true, balance: economyService.ensureCoins(session), amount: 0, skipped: true };
 }
 
 async function settleHand(bot, chatId, userId, session, draft, config, saveSession, userStates, messageId) {
   const result = pokerService.resolveShowdown(draft, draft.bet, config);
-  const xpResult = applyHandResult(session, result, config);
-  if (result.outcome === 'win' && result.profit > 0) {
-    leaderboardService.recordXpChange(session, result.profit);
+  const coinResult = applyHandResult(userId, session, result);
+  if (!coinResult.ok) {
+    await bot.sendMessage(chatId, coinResult.message || 'Недостатньо монет для ставки.', pokerKeyboard);
+    return;
   }
-  saveSession(userId, session, { levelBefore: xpResult.oldLevel });
+  saveSession(userId, session);
 
   const settings = getSettings(config);
   const multiplier = settings.winMultiplier ?? 1.5;
@@ -196,9 +197,9 @@ async function settleHand(bot, chatId, userId, session, draft, config, saveSessi
 
   let outcomeLine;
   if (result.outcome === 'win') {
-    outcomeLine = `🎉 <b>Виграш!</b> +${result.profit} XP (x${multiplier})`;
+    outcomeLine = `🎉 <b>Виграш!</b> +${result.profit} монет (x${multiplier})`;
   } else if (result.outcome === 'loss') {
-    outcomeLine = `😔 <b>Програш</b> −${draft.bet} XP`;
+    outcomeLine = `😔 <b>Програш</b> −${draft.bet} монет`;
   } else {
     outcomeLine = '🤝 <b>Нічия</b> — ставка повернута';
   }
@@ -217,9 +218,9 @@ async function settleHand(bot, chatId, userId, session, draft, config, saveSessi
     `Бот: <b>${pokerService.formatCards(draft.aiCards)}</b>`,
     `Комбінація бота: <b>${result.aiHand.name}</b>`,
     '',
-    `Ставка: <b>${draft.bet} XP</b>`,
+    `Ставка: <b>${draft.bet} монет</b>`,
     outcomeLine,
-    `Новий баланс: <b>${session.xp} XP</b>`
+    `Новий баланс: <b>${session.coins} 🪙</b>`
   );
   const text = lines.join('\n');
 
@@ -261,7 +262,7 @@ async function beginDrawRound(bot, chatId, userId, session, bet, config, userSta
   const text = [
     '🂡 <b>Дро-покер</b>',
     '',
-    `Ставка: <b>${bet} XP</b>`,
+    `Ставка: <b>${bet} монет</b>`,
     `Твої карти: <b>${pokerService.formatCards(draft.playerCards)}</b>`,
     '',
     'Натисни на карти, які хочеш <b>скинути</b> (❌), потім «Обміняти».',
@@ -283,7 +284,7 @@ async function beginHoldemRound(bot, chatId, userId, session, bet, config, userS
   const text = [
     '🂠 <b>Техаський Холдем</b>',
     '',
-    `Ставка: <b>${bet} XP</b>`,
+    `Ставка: <b>${bet} монет</b>`,
     `Твої карти (hole): <b>${pokerService.formatCards(draft.playerCards)}</b>`,
     'Карти бота: <b>🂠 🂠</b>',
     'Стіл: —',
@@ -301,7 +302,7 @@ function holdemBoardText(draft) {
   return [
     '🂠 <b>Техаський Холдем</b>',
     '',
-    `Ставка: <b>${draft.bet} XP</b>`,
+    `Ставка: <b>${draft.bet} монет</b>`,
     `Твої карти: <b>${pokerService.formatCards(draft.playerCards)}</b>`,
     'Карти бота: <b>🂠 🂠</b>',
     `Стіл (${draft.stage}): <b>${pokerService.formatCards(draft.community) || '—'}</b>`,
@@ -431,7 +432,7 @@ async function handlePokerCallback(bot, query, session, userStates, config, save
     const text = [
       '🂡 <b>Дро-покер</b>',
       '',
-      `Ставка: <b>${draft.bet} XP</b>`,
+      `Ставка: <b>${draft.bet} монет</b>`,
       `Твої карти: <b>${pokerService.formatCards(draft.playerCards)}</b>`,
       '',
       '❌ = скинути · ✅ = залишити',

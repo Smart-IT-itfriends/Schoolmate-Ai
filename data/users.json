@@ -109,34 +109,34 @@
     "step": "completed",
     "name": "Максим",
     "class": 5,
-    "selectedSubject": "Фізична культура",
+    "selectedSubject": "Математика",
     "telegramId": 8759683710,
     "username": "Max_Misiura",
     "startedAt": "2026-07-14T10:57:06.417Z",
     "completedAt": "2026-07-14T10:57:22.895Z",
-    "xp": 999999899,
-    "lastRewardClaimedDate": "2026-08-09T16:38:11.551Z",
+    "xp": 999999499,
+    "lastRewardClaimedDate": "2026-12-06T13:31:36.668Z",
     "dailyStreak": 1,
-    "totalAiRequests": 14,
-    "hasFreezeItem": true,
-    "lastActivityDate": "2026-08-09T16:40:34.232Z",
+    "totalAiRequests": 17,
+    "hasFreezeItem": false,
+    "lastActivityDate": "2026-12-06T13:48:09.845Z",
     "timezone": "Europe/Kyiv",
     "aiRequests": 1,
     "stats": {
-      "topicsExplained": 3,
-      "testsCompleted": 4,
-      "messagesCount": 363,
+      "topicsExplained": 4,
+      "testsCompleted": 5,
+      "messagesCount": 407,
       "duelsPlayed": 3,
       "duelsWon": 1,
-      "cheatsheetsCreated": 2
+      "cheatsheetsCreated": 3
     },
     "duelRating": 1015,
     "premiumUntil": "2026-08-27T13:51:30.407Z",
     "leaderboard": {
-      "weeklyXp": 100000000125,
-      "monthlyXp": 100000000125,
-      "lastWeeklyResetAt": "2026-08-02T21:00:00.000Z",
-      "lastMonthlyResetAt": "2026-07-31T21:00:00.000Z"
+      "weeklyXp": 100000000000045,
+      "monthlyXp": 100000000000045,
+      "lastWeeklyResetAt": "2026-11-29T22:00:00.000Z",
+      "lastMonthlyResetAt": "2026-11-30T22:00:00.000Z"
     },
     "lastDailySpinDate": "2026-08-09T16:38:25.506Z",
     "level": 3163,
@@ -161,6 +161,13 @@
         "subject": "англійська мова",
         "createdAt": "2026-08-09T15:39:56.260Z",
         "content": "Present Perfect: досвід та результат.\n• Формула: have/has + V3 (ed).\n• I/you/we/they + have; he/she/it + has.\n• Заперечення: have/has + not + V3.\n• Питання: Have/Has + підмет + V3?\n• Маркери: ever, never, just, already, yet.\n• Маркери часу: lately, recently, ever since.\n• For (період часу), since (певна дата).\n• V3: правильні +ed, неправильні (3-тя форма)."
+      },
+      {
+        "id": "1796564881711",
+        "topic": "вимірювання густини",
+        "subject": "хімія",
+        "createdAt": "2026-12-06T13:48:01.711Z",
+        "content": "Вимірювання густини речовин\n• ρ (ро) = m / V — основна формула густини\n• m = ρ · V (маса); V = m / ρ (об'єм)\n• Одиниці: г/см³ (для тіл), г/мл (для рідин)\n• 1 г/см³ = 1000 кг/м³\n• ρ води = 1 г/см³ (при 4°C)\n• Тіла з меншою ρ плавають у рідинах з більшою ρ\n• Для вимірювання: зваж тіло (m) та визнач V (мензурка)\n• V тіла неправильної форми = V2 – V1 (за об'ємом води)"
       }
     ],
     "xpShop": {
@@ -179,7 +186,8 @@
       "activeEmojiPack": "fire_mood",
       "ownedStickerPacks": [],
       "activeStickerPack": null
-    }
+    },
+    "coins": 30
   },
   "7664893170": {
     "step": "completed",

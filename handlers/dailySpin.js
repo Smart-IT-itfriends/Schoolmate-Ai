@@ -24,7 +24,7 @@ async function handleDailySpin(bot, chatId, userId, session, config, saveSession
   const spinning = await bot.sendMessage(chatId, '🎡 Крутимо щоденне колесо...', backKeyboard);
   await new Promise((resolve) => setTimeout(resolve, 1500));
 
-  const result = dailySpinService.spinDaily(session, config);
+  const result = dailySpinService.spinDaily(session, config, userId);
   if (!result.ok) {
     try {
       await bot.editMessageText(config.messages.dailySpinAlreadyUsed, {
@@ -48,7 +48,7 @@ async function handleDailySpin(bot, chatId, userId, session, config, saveSession
     '',
     result.applied.message,
     '',
-    `💰 Твій XP: <b>${session.xp || 0}</b>`,
+    `🪙 Монети: <b>${session.coins || 0}</b>`,
     session.hasFreezeItem ? '🧊 Заморозка стріку: <b>є</b>' : '🧊 Заморозка стріку: <b>немає</b>',
     '',
     'Повертайся завтра за новим обертом! 🍀',

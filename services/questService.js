@@ -1,8 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('../config');
-const rankService = require('./rankService');
-const leaderboardService = require('./leaderboardService');
+const economyService = require('./economyService');
 
 const QUESTS_FILE = path.join(__dirname, '..', 'data', 'quests.json');
 const USER_QUESTS_FILE = path.join(__dirname, '..', 'data', 'user_quests.json');
@@ -101,7 +100,7 @@ function formatQuestEntry(quest, progress) {
     `${quest.emoji || '🎯'} <b>${quest.title}</b>${status}`,
     quest.description,
     `Прогрес: ${bar} ${current}/${quest.targetCount}`,
-    `Нагорода: <b>+${quest.rewardPoints} балів</b>`,
+    `Нагорода: <b>+${quest.rewardPoints} XP</b> та <b>+${quest.rewardCoins ?? quest.rewardPoints} 🪙</b>`,
   ].join('\n');
 }
 
@@ -117,7 +116,8 @@ function formatQuestsList(userId) {
 }
 
 function buildTriumphMessage(quest) {
-  return `🎉 Вітаємо! Квест «<b>${quest.title}</b>» виконано! Тобі нараховано <b>+${quest.rewardPoints}</b> балів! 🏆`;
+  const coins = quest.rewardCoins ?? quest.rewardPoints;
+  return `🎉 Вітаємо! Квест «<b>${quest.title}</b>» виконано! Тобі нараховано <b>+${quest.rewardPoints} XP</b> та <b>+${coins} монет</b>! 🏆`;
 }
 
 /**
@@ -167,8 +167,13 @@ function triggerQuestProgress(userId, targetType, session) {
       progress.completedAt = new Date().toISOString();
 
       if (session) {
-        rankService.applyXpChange(session, quest.rewardPoints, config);
-        leaderboardService.recordXpChange(session, quest.rewardPoints);
+        const coins = quest.rewardCoins ?? economyService.learningCoinsForXp(quest.rewardPoints, config);
+        economyService.grantLearningReward(userId, session, {
+          xp: quest.rewardPoints,
+          coins,
+          reason: 'quest',
+          meta: { questId: quest.id },
+        });
       }
 
       completions.push({

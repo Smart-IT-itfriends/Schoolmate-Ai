@@ -57,6 +57,7 @@ function buildUserContext(session) {
     `Клас: ${session.class || 'невідомо'}`,
     `Обраний предмет: ${session.selectedSubject || 'не обрано'}`,
     `XP: ${session.xp || 0}`,
+    `Монети: ${session.coins || 0}`,
     `Стрік: ${session.dailyStreak || 0}`,
     `Premium: ${session.premiumUntil && Date.parse(session.premiumUntil) > Date.now() ? 'активний' : 'неактивний'}`,
   ].join('\n');

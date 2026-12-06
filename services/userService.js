@@ -85,6 +85,9 @@ function ensureStats(session) {
     session.duelRating = 1000;
   }
 
+  const coins = Number(session.coins);
+  session.coins = Number.isFinite(coins) ? Math.max(0, Math.floor(coins)) : 0;
+
   ensureReferralFields(session);
 
   return session.stats;

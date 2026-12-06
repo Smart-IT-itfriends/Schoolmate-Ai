@@ -8,8 +8,12 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;');
 }
 
+function coinBalance(session) {
+  return Number.isFinite(session?.coins) ? session.coins : 0;
+}
+
 function isShopMenuText(text) {
-  return text === '🛒 Магазин XP';
+  return text === '🛒 Магазин XP' || text === '🛒 Магазин';
 }
 
 function buildCategoryKeyboard() {
@@ -29,7 +33,7 @@ function buildProductKeyboard(categoryId) {
   const products = xpShopService.getProducts(categoryId);
   const rows = products.map((p) => [
     {
-      text: `${p.label} — ${p.cost} XP`,
+      text: `${p.label} — ${p.cost} 🪙`,
       callback_data: `shop:buy:${p.id}`,
     },
   ]);
@@ -38,7 +42,7 @@ function buildProductKeyboard(categoryId) {
 }
 
 function showShopHome(bot, chatId, session, config) {
-  const balance = session?.xp || 0;
+  const balance = coinBalance(session);
   const text = config.messages.xpShopIntro.replace('{balance}', String(balance));
   return bot.sendMessage(chatId, text, {
     parse_mode: 'HTML',
@@ -50,7 +54,7 @@ function showCategory(bot, chatId, session, config, categoryId) {
   const categories = xpShopService.getShopConfig().categories || [];
   const cat = categories.find((c) => c.id === categoryId);
   const title = cat ? `${cat.emoji} ${cat.title}` : categoryId;
-  const balance = session?.xp || 0;
+  const balance = coinBalance(session);
   const text = config.messages.xpShopCategory
     .replace('{title}', title)
     .replace('{balance}', String(balance));
@@ -227,7 +231,7 @@ async function handleShopCallback(bot, query, session, config) {
       return true;
     }
     await bot.answerCallbackQuery(query.id);
-    const balance = session?.xp || 0;
+    const balance = coinBalance(session);
     const text = config.messages.xpShopConfirm
       .replace('{label}', product.label)
       .replace('{cost}', String(product.cost))
@@ -237,7 +241,7 @@ async function handleShopCallback(bot, query, session, config) {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: `✅ Купити за ${product.cost} XP`, callback_data: `shop:confirm:${productId}` },
+            { text: `✅ Купити за ${product.cost} 🪙`, callback_data: `shop:confirm:${productId}` },
             { text: 'Скасувати', callback_data: `shop:cat:${product.category}` },
           ],
         ],
@@ -252,7 +256,7 @@ async function handleShopCallback(bot, query, session, config) {
     if (!result.ok) {
       if (result.error === 'insufficient') {
         await bot.answerCallbackQuery(query.id, {
-          text: `Потрібно ${result.cost} XP`,
+          text: `Потрібно ${result.cost} монет`,
           show_alert: true,
         });
         await bot.sendMessage(

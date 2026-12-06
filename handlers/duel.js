@@ -6,8 +6,7 @@ const {
   applyRatingDelta,
 } = require('../services/duelScoring');
 const userService = require('../services/userService');
-const leaderboardService = require('../services/leaderboardService');
-const rankService = require('../services/rankService');
+const economyService = require('../services/economyService');
 const { getActionKeyboard, backKeyboard } = require('../keyboards');
 
 const OPTION_LABELS = ['А', 'Б', 'В', 'Г'];
@@ -287,11 +286,14 @@ function applyDuelResultToUser(userId, outcome, config) {
   }
   session.duelRating = applyRatingDelta(session.duelRating, outcome, config.duel.rating);
   const xpGain = outcome === 'win' ? config.duel.xpWin : outcome === 'draw' ? config.duel.xpDraw : config.duel.xpLoss;
-  const xpResult = rankService.applyXpChange(session, xpGain, config);
-  if (xpGain > 0) {
-    leaderboardService.recordXpChange(session, xpGain);
-  }
-  userService.saveSession(userId, session, { levelBefore: xpResult.oldLevel });
+  const coinsGain = economyService.learningCoinsForXp(xpGain, config);
+  const granted = economyService.grantLearningReward(userId, session, {
+    xp: xpGain,
+    coins: coinsGain,
+    reason: 'duel',
+    meta: { outcome },
+  });
+  userService.saveSession(userId, session, { levelBefore: granted.xpResult?.oldLevel });
 }
 
 async function showDuelMenu(bot, chatId, userId, session, config) {
@@ -1016,12 +1018,16 @@ async function sendResultToPlayer(bot, duel, userId, chatId, myScore, foeScore, 
     headline = config.messages.duelLose;
   }
 
+  const outcome = myScore === foeScore ? 'draw' : myScore > foeScore ? 'win' : 'loss';
+  const xpGain = outcome === 'win' ? config.duel.xpWin : outcome === 'draw' ? config.duel.xpDraw : config.duel.xpLoss;
+  const coinsGain = economyService.learningCoinsForXp(xpGain, config);
   const message = [
     headline,
     '',
     `🏆 Рахунок: <b>${myScore}:${foeScore}</b>`,
     `👤 Суперник: <b>${escapeHtml(getOpponentName(duel, userId))}</b>`,
     `📊 Твій рейтинг дуелей: <b>${rating}</b>`,
+    `⭐ <b>+${xpGain} XP</b> · 🪙 <b>+${coinsGain} монет</b>`,
   ].join('\n');
 
   await bot.sendMessage(chatId, message, {

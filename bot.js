@@ -33,6 +33,7 @@ const examScheduler = require('./services/examScheduler');
 const premiumService = require('./services/premiumService');
 const leaderboardService = require('./services/leaderboardService');
 const rankService = require('./services/rankService');
+const economyService = require('./services/economyService');
 const xpShopService = require('./services/xpShopService');
 const levelUpHandler = require('./events/levelUpHandler');
 const botAnimationService = require('./services/botAnimationService');
@@ -216,7 +217,8 @@ function buildProgressMessage(session) {
     '<b>📈 Мій прогрес</b>',
     '',
     `🎖 <b>Ранг:</b> [Lvl ${stats.currentLevel}] ${stats.rankBadge} ${stats.currentRankTitle}`,
-    `⭐ <b>XP:</b> ${stats.xp}${stats.isMaxLevel ? '' : ` / ${stats.nextLevelXp}`}`,
+    `⭐ <b>XP / Рівень:</b> ${stats.xp}${stats.isMaxLevel ? '' : ` / ${stats.nextLevelXp}`} · Lvl ${stats.currentLevel}`,
+    `🪙 <b>Монети:</b> ${Number.isFinite(session.coins) ? session.coins : 0}`,
     `📊 <b>Прогрес:</b> ${rankService.buildProgressBar(stats.progressPercent)}`,
     stats.isMaxLevel ? '🏆 Максимальний рівень!' : `До наступного рівня: <b>${stats.xpToNextLevel} XP</b>`,
     '',
@@ -395,12 +397,20 @@ function handleDailyReward(chatId, userId, session) {
   }
 
   if (reward.type === 'XP') {
-    const xpResult = rankService.applyXpChange(session, reward.amount, config);
-    leaderboardService.recordXpChange(session, reward.amount);
-    saveSession(userId, session, { levelBefore: xpResult.oldLevel });
+    const coins = economyService.learningCoinsForXp(reward.amount, config);
+    const granted = economyService.grantLearningReward(userId, session, {
+      xp: reward.amount,
+      coins,
+      reason: 'daily_reward',
+    });
+    reward.coins = coins;
+    saveSession(userId, session, { levelBefore: granted.xpResult?.oldLevel });
   } else if (reward.type === 'BUFF') {
     session.activeBuff = reward.amount;
     session.buffExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const coins = Number(config.economy?.dailyBuffCoins ?? 20);
+    economyService.addCoins(userId, session, coins, 'daily_reward_buff');
+    reward.coins = coins;
     saveSession(userId, session);
   } else {
     saveSession(userId, session);
@@ -414,8 +424,10 @@ function handleDailyReward(chatId, userId, session) {
 
   setTimeout(() => {
     const rewardText = getRewardText(reward);
-    const currentXp = session.xp || 0;
-    const message = `🎁 Ти отримав ${rewardText}!\n${bonusText}\n\nТвій поточний XP: <b>${currentXp}</b>\nПоточний стрік: <b>${session.dailyStreak}</b>`;
+    const coinsLine = reward.coins
+      ? `\n🪙 Монети: <b>+${reward.coins}</b> (баланс ${session.coins || 0})`
+      : '';
+    const message = `🎁 Ти отримав ${rewardText}!\n${bonusText}\n\n⭐ XP: <b>${session.xp || 0}</b>${coinsLine}\nПоточний стрік: <b>${session.dailyStreak}</b>`;
 
     bot.sendMessage(chatId, message, {
       parse_mode: 'HTML',
@@ -427,7 +439,8 @@ function handleDailyReward(chatId, userId, session) {
 }
 
 function showUserProgress(chatId, session) {
-  const xp = session.xp || 0;
+  const stats = rankService.calculateLevel(session.xp || 0, config);
+  const coins = Number.isFinite(session.coins) ? session.coins : 0;
   const streak = session.dailyStreak || 0;
   const lastClaim = session.lastRewardClaimedDate ? formatIsoDate(session.lastRewardClaimedDate) : 'Не отримано';
   const buff = session.activeBuff ? `\nАктивний бонус: <b>${session.activeBuff}</b>` : '';
@@ -437,7 +450,19 @@ function showUserProgress(chatId, session) {
     ? config.messages.progressHasFreeze
     : config.messages.progressNoFreeze.replace('{cost}', freezeCost);
 
-  const message = `📈 <b>Мій прогрес</b>\n\n🏅 Досвід (XP): <b>${xp}</b>\n🔥 Поточний стрік: <b>${streak}</b>\n🕒 Остання нагорода: <b>${lastClaim}</b>${buff}\n${status}\n${freezeStatus}`;
+  const message = [
+    '📈 <b>Мій прогрес</b>',
+    '',
+    `⭐ <b>XP / Рівень:</b> ${stats.xp}${stats.isMaxLevel ? '' : ` / ${stats.nextLevelXp}`} · Lvl ${stats.currentLevel} ${stats.rankBadge} ${stats.currentRankTitle}`,
+    `📊 <b>Прогрес:</b> ${rankService.buildProgressBar(stats.progressPercent)}`,
+    stats.isMaxLevel ? '🏆 Максимальний рівень!' : `До наступного рівня: <b>${stats.xpToNextLevel} XP</b>`,
+    `🪙 <b>Монети:</b> ${coins}`,
+    '',
+    `🔥 Поточний стрік: <b>${streak}</b>`,
+    `🕒 Остання нагорода: <b>${lastClaim}</b>${buff}`,
+    status,
+    freezeStatus,
+  ].join('\n');
 
   bot.sendMessage(chatId, message, {
     parse_mode: 'HTML',
@@ -737,7 +762,7 @@ bot.onText(/\/set_level(?:@\w+)?\s+(\S+)\s+(\d+)/, (msg, match) => {
   const level = Number(match[2]);
 
   if (!targetId || !Number.isFinite(level) || level < 1) {
-    bot.sendMessage(chatId, 'Використання: /set_level <user_id> <level>', { parse_mode: 'HTML' });
+    bot.sendMessage(chatId, 'Використання: /set_level &lt;user_id&gt; &lt;level&gt;', { parse_mode: 'HTML' });
     return;
   }
 
@@ -786,7 +811,7 @@ bot.onText(/\/set_rank(?:@\w+)?\s+(\d+)\s+(\d+)(?:\s+(.+))?/, (msg, match) => {
   const title = match[3]?.trim();
 
   if (!Number.isFinite(level) || level < 1 || !Number.isFinite(minXp) || minXp < 0) {
-    bot.sendMessage(chatId, 'Використання: /set_rank <level> <min_xp> [title]', { parse_mode: 'HTML' });
+    bot.sendMessage(chatId, 'Використання: /set_rank &lt;level&gt; &lt;min_xp&gt; [title]', { parse_mode: 'HTML' });
     return;
   }
 
@@ -1141,7 +1166,7 @@ bot.on('callback_query', async (query) => {
     if (mode === 'menu') {
       const menuKey = parts[2];
       if (menuKey === 'user') {
-        await bot.sendMessage(chatId, 'Введіть /user <user_id|username> для перегляду картки користувача.', { parse_mode: 'HTML' });
+        await bot.sendMessage(chatId, 'Введіть /user &lt;user_id|username&gt; для перегляду картки користувача.', { parse_mode: 'HTML' });
         return;
       }
       if (menuKey === 'stats') {
@@ -1159,19 +1184,19 @@ bot.on('callback_query', async (query) => {
         return;
       }
       if (menuKey === 'give_xp') {
-        await bot.sendMessage(chatId, 'Введіть команду: /give_xp <user_id> [amount]', { parse_mode: 'HTML' });
+        await bot.sendMessage(chatId, 'Введіть команду: /give_xp &lt;user_id&gt; [amount]', { parse_mode: 'HTML' });
         return;
       }
       if (menuKey === 'take_xp') {
-        await bot.sendMessage(chatId, 'Введіть команду: /take_xp <user_id> [amount]', { parse_mode: 'HTML' });
+        await bot.sendMessage(chatId, 'Введіть команду: /take_xp &lt;user_id&gt; [amount]', { parse_mode: 'HTML' });
         return;
       }
       if (menuKey === 'set_premium') {
-        await bot.sendMessage(chatId, 'Введіть команду: /set_premium <user_id> <days>', { parse_mode: 'HTML' });
+        await bot.sendMessage(chatId, 'Введіть команду: /set_premium &lt;user_id&gt; &lt;days&gt;', { parse_mode: 'HTML' });
         return;
       }
       if (menuKey === 'ban') {
-        await bot.sendMessage(chatId, 'Введіть команду: /ban <user_id> [reason] або /unban <user_id>', { parse_mode: 'HTML' });
+        await bot.sendMessage(chatId, 'Введіть команду: /ban &lt;user_id&gt; [reason] або /unban &lt;user_id&gt;', { parse_mode: 'HTML' });
         return;
       }
     }
@@ -1873,8 +1898,24 @@ bot.on('message', async (msg) => {
   if (userStates[chatId] === 'explaining_topic') {
     session.totalAiRequests = (session.totalAiRequests || 0) + 1;
     userService.recordTopicExplained(session);
-    saveSession(userId, session);
-    explainHandler.handleExplainTopic(bot, chatId, text, session);
+    const explained = await explainHandler.handleExplainTopic(bot, chatId, text, session);
+    if (explained) {
+      const xp = Number(config.economy?.explainTopicXp ?? 10);
+      const coins = Number(config.economy?.explainTopicCoins ?? 10);
+      const granted = economyService.grantLearningReward(userId, session, {
+        xp,
+        coins,
+        reason: 'explain_topic',
+      });
+      saveSession(userId, session, { levelBefore: granted.xpResult?.oldLevel });
+      bot.sendMessage(
+        chatId,
+        `⭐ <b>+${xp} XP</b> · 🪙 <b>+${coins} монет</b> за розбір теми.`,
+        { parse_mode: 'HTML', ...getActionKeyboard(session) }
+      );
+    } else {
+      saveSession(userId, session);
+    }
     questHandler.applyQuestTrigger(bot, chatId, userId, 'explain_topic', session, saveSession);
     return;
   }
@@ -1953,7 +1994,7 @@ async function startBot() {
     { command: 'my_exams', description: 'Мої майбутні контрольні' },
     { command: 'duel', description: 'Дуель знань — пошук, друг по ID або код' },
     { command: 'premium', description: 'Статус Premium (фото та голос)' },
-    { command: 'shop', description: 'Магазин XP — картки, підказки, кастомізація' },
+    { command: 'shop', description: 'Магазин — картки, підказки та косметика за монети' },
     { command: 'quests', description: 'Твої квести та прогрес' },
     { command: 'referral', description: 'Реферальна програма — запроси друга' },
     { command: 'leaderboard', description: 'Топ-100 користувачів за XP' },
@@ -1971,9 +2012,9 @@ async function startBot() {
     { command: 'edit', description: 'Редагувати своє повідомлення в глобальному чаті (новий текст бачать усі)' },
     { command: 'chat', description: 'Приватний чат 1-на-1 через бота' },
     { command: 'endchat', description: 'Завершити приватний діалог' },
-    { command: 'roulette', description: 'Рулетка XP — ставка та випадковий результат' },
-    { command: 'poker', description: 'Покер XP — дро-покер або техаський холдем' },
-    { command: 'daily_spin', description: 'Щоденна рулетка — безкоштовний оберт' },
+    { command: 'roulette', description: 'Рулетка — ставка монетами, XP не змінюється' },
+    { command: 'poker', description: 'Покер — дро або холдем на монети' },
+    { command: 'daily_spin', description: 'Щоденна рулетка — безкоштовні монети' },
     { command: 'set_level', description: 'Встановити рівень користувача (адмін)' },
     { command: 'ranks', description: 'Таблиця рангів (адмін)' },
     { command: 'set_rank', description: 'Змінити поріг XP для рівня (адмін)' },
