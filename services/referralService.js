@@ -71,11 +71,29 @@ function parseStartPayload(text) {
     return null;
   }
 
-  if (payload.toLowerCase().startsWith('ref_')) {
+  const lowered = payload.toLowerCase();
+  if (lowered.startsWith('ref_')) {
     return payload.slice(4).trim();
+  }
+  if (lowered.startsWith('duel_')) {
+    return payload.slice(5).trim();
   }
 
   return payload;
+}
+
+function parseDuelStartPayload(text) {
+  const match = String(text || '').match(/\/start(?:\s+(.+))?/);
+  const payload = match?.[1]?.trim();
+  if (!payload || !payload.toLowerCase().startsWith('duel_')) {
+    return null;
+  }
+  const code = payload.slice(5).trim();
+  return code || null;
+}
+
+function buildDuelChallengeLink(botUsername, code) {
+  return `https://t.me/${botUsername}?start=duel_${code}`;
 }
 
 function buildReferralLink(botUsername, code) {
@@ -224,7 +242,9 @@ module.exports = {
   getOrCreateReferralCode,
   findUserByReferralCode,
   parseStartPayload,
+  parseDuelStartPayload,
   buildReferralLink,
+  buildDuelChallengeLink,
   validateReferralApplication,
   applyReferralCode,
   processReferralReward,

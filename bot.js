@@ -597,20 +597,25 @@ function isSubjectForUser(session, text) {
   return getSubjectsForClass(session.class).includes(text);
 }
 
-bot.onText(/\/start/, (msg) => {
+bot.onText(/\/start/, async (msg) => {
   const chatId = msg.chat.id;
   const user = msg.from;
   const session = getSession(user.id);
+  const duelCode = referralService.parseDuelStartPayload(msg.text || '');
   const referralPayload = referralService.parseStartPayload(msg.text || '');
 
   if (session && session.step === 'completed') {
     applyInactivityCheck(chatId, user.id, session);
     touchUserActivity(user.id, session);
+    if (duelCode) {
+      await duelHandler.joinDuelFromDeepLink(bot, chatId, user.id, session, config, duelCode);
+      return;
+    }
     showMainMenu(chatId, session);
     return;
   }
 
-  registration.startRegistration(bot, chatId, user, false, referralPayload);
+  registration.startRegistration(bot, chatId, user, false, referralPayload, duelCode);
 });
 
 bot.onText(/\/referral/, (msg) => {
@@ -1605,6 +1610,10 @@ bot.on('message', async (msg) => {
     }
 
     referralService.getOrCreateReferralCode(userId, session);
+    const pendingDuelCode = session.pendingDuelCode;
+    if (pendingDuelCode) {
+      session.pendingDuelCode = null;
+    }
     saveSession(userId, session);
 
     bot.sendMessage(
@@ -1614,6 +1623,9 @@ bot.on('message', async (msg) => {
 
     showSubjectsMenu(chatId, session);
     showMainMenu(chatId, session);
+    if (pendingDuelCode) {
+      await duelHandler.joinDuelFromDeepLink(bot, chatId, userId, getSession(userId), config, pendingDuelCode);
+    }
     return;
   }
 

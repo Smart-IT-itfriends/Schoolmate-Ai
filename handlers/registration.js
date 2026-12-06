@@ -1,7 +1,7 @@
 const { getSession, saveSession, getDefaultStats, ensureStats } = require('../services/userService');
 const referralService = require('../services/referralService');
 
-function startRegistration(bot, chatId, user, isReregister = false, referralPayload = null) {
+function startRegistration(bot, chatId, user, isReregister = false, referralPayload = null, pendingDuelCode = null) {
   const previousSession = getSession(user.id);
   const referralEligible = !previousSession?.completedAt && !isReregister;
 
@@ -37,6 +37,7 @@ function startRegistration(bot, chatId, user, isReregister = false, referralPayl
     referralRewardsDate: previousSession?.referralRewardsDate || null,
     referralRewardsToday: previousSession?.referralRewardsToday || 0,
     pendingReferralCode: null,
+    pendingDuelCode: !isReregister && pendingDuelCode ? String(pendingDuelCode).trim() : null,
   };
 
   referralService.ensureReferralFields(session);

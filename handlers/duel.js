@@ -6,6 +6,8 @@ const {
   applyRatingDelta,
 } = require('../services/duelScoring');
 const userService = require('../services/userService');
+const referralService = require('../services/referralService');
+const duelQuestionBank = require('../services/duelQuestionBank');
 const accessPolicy = require('../services/accessPolicy');
 const economyService = require('../services/economyService');
 const { getActionKeyboard, backKeyboard } = require('../keyboards');
@@ -172,10 +174,10 @@ async function generateDuelQuestions({ subject, grade, count }) {
 
   try {
     const text = await askAI(prompt);
-    return normalizeQuestions(extractJson(text).questions, count);
+    return { questions: normalizeQuestions(extractJson(text).questions, count), source: 'ai' };
   } catch (error) {
     console.error('Duel AI questions failed, using fallback:', error.message || error);
-    return pickFallbackQuestions(count);
+    return { questions: pickFallbackQuestions(count), source: 'fallback' };
   }
 }
 
@@ -185,14 +187,24 @@ function buildSearchKeyboard() {
   };
 }
 
-function buildDuelMenuKeyboard() {
+function buildDuelMenuKeyboard(session) {
+  const rows = [
+    [{ text: '🔍 Шукати суперника', callback_data: 'duel_mode_search' }],
+    [{ text: '👥 Запросити друга (ID)', callback_data: 'duel_mode_invite' }],
+    [{ text: '🔑 Приєднатися за кодом', callback_data: 'duel_mode_join' }],
+    [{ text: '🤖 Зіграти з ШІ', callback_data: 'duel_vs_ai' }],
+  ];
+  const grade = Number(session?.class ?? session?.grade);
+  if (grade >= 9 && grade <= 11) {
+    rows.unshift([{ text: '🎯 Тренажер НМТ', callback_data: 'duel_mode_nmt' }]);
+  }
+  return { inline_keyboard: rows };
+}
+
+function buildChallengeKeyboard(link) {
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('⚔️ Кидаю тобі виклик на дуель знань!')}`;
   return {
-    inline_keyboard: [
-      [{ text: '🔍 Шукати суперника', callback_data: 'duel_mode_search' }],
-      [{ text: '👥 Запросити друга (ID)', callback_data: 'duel_mode_invite' }],
-      [{ text: '🔑 Приєднатися за кодом', callback_data: 'duel_mode_join' }],
-      [{ text: '🤖 Зіграти з ШІ', callback_data: 'duel_vs_ai' }],
-    ],
+    inline_keyboard: [[{ text: '⚔️ Кинути виклик другу', url: shareUrl }]],
   };
 }
 
@@ -319,7 +331,7 @@ async function showDuelMenu(bot, chatId, userId, session, config) {
 
   await bot.sendMessage(chatId, message, {
     parse_mode: 'HTML',
-    reply_markup: buildDuelMenuKeyboard(),
+    reply_markup: buildDuelMenuKeyboard(session),
   });
 }
 
@@ -704,6 +716,44 @@ async function startVsAi(bot, chatId, userId, session, userStates, config) {
   await prepareAndStartDuel(bot, duel.id, config);
 }
 
+async function startNmtTrainer(bot, chatId, userId, session, userStates, config) {
+  const grade = Number(session?.class);
+  if (grade < 9 || grade > 11) {
+    await bot.sendMessage(chatId, '🎯 Тренажер НМТ відкритий для 9–11 класів.', { parse_mode: 'HTML' });
+    return;
+  }
+
+  const active = duelStore.findActiveDuelForUser(userId);
+  if (active) {
+    await bot.sendMessage(chatId, '⚔️ У тебе вже є активна дуель.', { parse_mode: 'HTML' });
+    return;
+  }
+
+  clearMatchmakingTimer(userId);
+  duelStore.removeFromPool(userId);
+  if (userStates[chatId] === 'duel_searching') {
+    delete userStates[chatId];
+  }
+
+  const duel = duelStore.createDuel({
+    player1Id: userId,
+    player2Id: AI_USER_ID,
+    player1ChatId: chatId,
+    player2ChatId: chatId,
+    player1Name: session.name || 'Гравець',
+    player2Name: 'ШІ-суперник',
+    class: grade,
+    subject: session.selectedSubject || null,
+    vsAi: true,
+    nmt: true,
+  });
+
+  await bot.sendMessage(chatId, '🎯 <b>Тренажер НМТ</b>\nПитання з бази для 9–11 класів. Починаємо.', {
+    parse_mode: 'HTML',
+  });
+  await prepareAndStartDuel(bot, duel.id, config);
+}
+
 async function prepareAndStartDuel(bot, duelId, config) {
   const duel = duelStore.getDuelById(duelId);
   if (!duel) {
@@ -711,20 +761,39 @@ async function prepareAndStartDuel(bot, duelId, config) {
   }
 
   const count = config.duel.questionCount;
-  await bot.sendMessage(duel.player1ChatId, config.messages.duelGenerating, {
-    parse_mode: 'HTML',
-  });
-  if (!duel.vsAi && duel.player2ChatId !== duel.player1ChatId) {
-    await bot.sendMessage(duel.player2ChatId, config.messages.duelGenerating, {
-      parse_mode: 'HTML',
-    });
-  }
-
-  const questions = await generateDuelQuestions({
-    subject: duel.subject,
+  let questions = duelQuestionBank.pickQuestions({
+    subject: duel.nmt ? null : duel.subject,
     grade: duel.class,
     count,
+    nmt: Boolean(duel.nmt),
   });
+
+  if (questions.length < count) {
+    await bot.sendMessage(duel.player1ChatId, config.messages.duelGenerating, {
+      parse_mode: 'HTML',
+    });
+    if (!duel.vsAi && duel.player2ChatId !== duel.player1ChatId) {
+      await bot.sendMessage(duel.player2ChatId, config.messages.duelGenerating, {
+        parse_mode: 'HTML',
+      });
+    }
+
+    const generated = await generateDuelQuestions({
+      subject: duel.subject,
+      grade: duel.class,
+      count,
+    });
+    if (generated.source === 'ai' && duel.subject) {
+      await duelQuestionBank.saveQuestions(generated.questions.map((item) => ({
+        ...item,
+        subject: duel.subject,
+        grade: Number(duel.class) || 7,
+        is_nmt: Boolean(duel.nmt),
+        source: 'gemini',
+      })));
+    }
+    questions = generated.questions;
+  }
 
   duelStore.updateDuel(duelId, {
     questions,
@@ -1023,19 +1092,84 @@ async function sendResultToPlayer(bot, duel, userId, chatId, myScore, foeScore, 
   const outcome = myScore === foeScore ? 'draw' : myScore > foeScore ? 'win' : 'loss';
   const xpGain = outcome === 'win' ? config.duel.xpWin : outcome === 'draw' ? config.duel.xpDraw : config.duel.xpLoss;
   const coinsGain = economyService.learningCoinsForXp(xpGain, config);
-  const message = [
+  const lines = [
     headline,
     '',
     `🏆 Рахунок: <b>${myScore}:${foeScore}</b>`,
     `👤 Суперник: <b>${escapeHtml(getOpponentName(duel, userId))}</b>`,
     `📊 Твій рейтинг дуелей: <b>${rating}</b>`,
     `⭐ <b>+${xpGain} XP</b> · 🪙 <b>+${coinsGain} монет</b>`,
-  ].join('\n');
+  ];
 
-  await bot.sendMessage(chatId, message, {
+  let replyMarkup = session ? getActionKeyboard(session).reply_markup : backKeyboard.reply_markup;
+  if (session) {
+    const code = referralService.getOrCreateReferralCode(userId, session);
+    session.duelChallenge = {
+      code,
+      nmt: Boolean(duel.nmt),
+      subject: duel.subject || null,
+      grade: duel.class || session.class || null,
+    };
+    userService.saveSession(userId, session);
+    const username = bot.botUsername || process.env.BOT_USERNAME || 'SchoolmateAIBot';
+    const link = referralService.buildDuelChallengeLink(username, code);
+    lines.push('', `⚔️ Виклик другу: <code>${escapeHtml(link)}</code>`);
+    replyMarkup = buildChallengeKeyboard(link);
+  }
+
+  await bot.sendMessage(chatId, lines.join('\n'), {
     parse_mode: 'HTML',
-    ...(session ? getActionKeyboard(session) : backKeyboard),
+    reply_markup: replyMarkup,
   });
+}
+
+async function joinDuelFromDeepLink(bot, chatId, userId, session, config, code) {
+  const host = referralService.findUserByReferralCode(code);
+  if (!host) {
+    await bot.sendMessage(chatId, 'Це посилання на дуель не знайдено. Попроси друга надіслати нове.');
+    return false;
+  }
+  if (String(host.userId) === String(userId)) {
+    await bot.sendMessage(chatId, 'Це твоє посилання. Надішли його другу — і дуель почнеться.');
+    return false;
+  }
+  if (!session || session.step !== 'completed') {
+    return false;
+  }
+  if (duelStore.findActiveDuelForUser(userId) || duelStore.findActiveDuelForUser(host.userId)) {
+    await bot.sendMessage(chatId, 'Зараз хтось із вас уже в дуелі. Спробуй за хвилину.');
+    return false;
+  }
+
+  const challenge = host.session.duelChallenge && String(host.session.duelChallenge.code).toUpperCase() === String(code).toUpperCase()
+    ? host.session.duelChallenge
+    : {};
+  const hostChatId = host.session.telegramId || Number(host.userId) || host.userId;
+  const duel = duelStore.createDuel({
+    player1Id: host.userId,
+    player2Id: userId,
+    player1ChatId: hostChatId,
+    player2ChatId: chatId,
+    player1Name: host.session.name || 'Друг',
+    player2Name: session.name || 'Гравець',
+    class: challenge.grade || session.class || host.session.class,
+    subject: challenge.subject || session.selectedSubject || host.session.selectedSubject || null,
+    vsAi: false,
+    nmt: Boolean(challenge.nmt),
+  });
+
+  await bot.sendMessage(chatId, `⚔️ Виклик прийнято! Суперник: <b>${escapeHtml(duel.player1Name)}</b>`, {
+    parse_mode: 'HTML',
+  });
+  try {
+    await bot.sendMessage(hostChatId, `⚔️ <b>${escapeHtml(session.name || 'Друг')}</b> прийняв(ла) твій виклик на дуель.`, {
+      parse_mode: 'HTML',
+    });
+  } catch (error) {
+    console.error('Не вдалося повідомити ініціатора дуелі:', error.message || error);
+  }
+  await prepareAndStartDuel(bot, duel.id, config);
+  return true;
 }
 
 async function handleDuelCallback(bot, query, session, userStates, config) {
@@ -1046,6 +1180,16 @@ async function handleDuelCallback(bot, query, session, userStates, config) {
 
   const chatId = query.message.chat.id;
   const userId = query.from.id;
+
+  if (data === 'duel_mode_nmt') {
+    await bot.answerCallbackQuery(query.id);
+    if (!session || session.step !== 'completed') {
+      await bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
+      return true;
+    }
+    await startNmtTrainer(bot, chatId, userId, session, userStates, config);
+    return true;
+  }
 
   if (data === 'duel_mode_search') {
     await bot.answerCallbackQuery(query.id);
@@ -1161,6 +1305,10 @@ module.exports = {
   handleDuelMessage,
   clearUserDuelSearch,
   startVsAi,
+  startNmtTrainer,
+  joinDuelFromDeepLink,
+  buildDuelMenuKeyboard,
+  buildChallengeKeyboard,
   AI_USER_ID,
   calculateAnswerPoints,
   determineWinner,

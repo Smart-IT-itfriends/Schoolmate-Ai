@@ -70,6 +70,9 @@ web_modules/
 .env.*
 !.env.example
 
+# Питання, які дуель дописала з Gemini під час гри
+data/duel_questions_runtime.json
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

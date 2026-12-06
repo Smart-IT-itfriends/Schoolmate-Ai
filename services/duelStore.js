@@ -102,6 +102,7 @@ function createDuel(payload) {
     class: payload.class || null,
     subject: payload.subject || null,
     vsAi: Boolean(payload.vsAi),
+    nmt: Boolean(payload.nmt),
     createdAt: new Date().toISOString(),
     finishedAt: null,
     winnerId: null,
