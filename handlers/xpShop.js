@@ -170,6 +170,9 @@ function formatGrantMessage(config, product, granted, balance) {
   if (granted.stickerPack) {
     parts.push(config.messages.xpShopStickerUnlocked);
   }
+  if (granted.premiumDays) {
+    parts.push(`⭐ Пробний Premium активовано на <b>${granted.premiumDays}</b> дн.`);
+  }
 
   return parts.join('\n\n');
 }

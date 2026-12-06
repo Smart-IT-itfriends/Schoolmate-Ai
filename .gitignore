@@ -87,6 +87,7 @@ data/exams.json
 data/user_quests.json
 data/transactions.json
 data/admin_audit.log
+data/analytics_events.json
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache

@@ -38,6 +38,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS ai_cache_lookup_idx
 
 -- Денні ліміти AI: Free 10 текстів, Premium 100 текстів і медіа.
 
+CREATE TABLE IF NOT EXISTS analytics_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  event_name TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS analytics_events_name_created_idx
+  ON analytics_events (event_name, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS ai_daily_usage (
   user_id TEXT NOT NULL,
   usage_date DATE NOT NULL,

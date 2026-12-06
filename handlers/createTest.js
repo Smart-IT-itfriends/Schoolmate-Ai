@@ -291,6 +291,16 @@ async function finishQuiz(bot, chatId, userId, session, userStates, config, save
     meta: { score, total },
   });
   userService.recordTestCompleted(session);
+  if (!stoppedEarly) {
+    require('../services/analyticsService').trackEvent(userId, 'test_completed', {
+      score,
+      total,
+    });
+    const grade = Number(session.class) || 0;
+    if (grade >= 4 && grade <= 11 && session.stats.testsCompleted === 1) {
+      require('../services/analyticsService').trackEvent(userId, 'break_unlocked', { grade });
+    }
+  }
 
   if (doubleXp && earnedXp > 0) {
     delete session.activeBuff;

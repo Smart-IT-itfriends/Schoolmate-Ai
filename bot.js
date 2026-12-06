@@ -32,6 +32,8 @@ const { createGlobalChatServer } = require('./services/globalChatRealtime');
 const referralService = require('./services/referralService');
 const examScheduler = require('./services/examScheduler');
 const premiumService = require('./services/premiumService');
+const donationHandler = require('./handlers/donation');
+const analyticsService = require('./services/analyticsService');
 const leaderboardService = require('./services/leaderboardService');
 const rankService = require('./services/rankService');
 const economyService = require('./services/economyService');
@@ -324,13 +326,19 @@ function showPremiumInfo(chatId, userId, session) {
     .replace('{userId}', String(userId));
 
   // Build products keyboard
-  const products = premiumService.getProducts();
-  const inlineKeyboard = products.map((p) => [
-    {
-      text: p.donation ? p.label : `${p.label} — ${p.cost} XP`,
-      callback_data: `premium:show_buy:${p.id}`,
-    },
-  ]);
+  const products = premiumService.getProducts().filter((product) => !product.stars);
+  const inlineKeyboard = [
+    [{
+      text: `Premium — 30 днів · ${premiumService.starsPrice()} ⭐`,
+      callback_data: 'premium:stars',
+    }],
+    ...products.map((p) => [
+      {
+        text: p.donation ? p.label : `${p.label} — ${p.cost} XP`,
+        callback_data: `premium:show_buy:${p.id}`,
+      },
+    ]),
+  ];
 
   bot.sendMessage(chatId, message, {
     parse_mode: 'HTML',
@@ -1311,6 +1319,10 @@ bot.on('callback_query', async (query) => {
     return;
   }
 
+  if (await donationHandler.handleDonationCallback(bot, query, config)) {
+    return;
+  }
+
   // Handle premium store callbacks: premium:show_buy:<id> | premium:confirm:<id> | premium:cancel
   try {
     const data = String(query.data || '');
@@ -1323,6 +1335,11 @@ bot.on('callback_query', async (query) => {
 
       if (action === 'open') {
         showPremiumInfo(query.message.chat.id, query.from.id, session);
+        return;
+      }
+
+      if (action === 'stars') {
+        await premiumService.sendPremiumInvoice(bot, query.message.chat.id, query.from.id);
         return;
       }
 
@@ -1457,6 +1474,41 @@ async function handlePrivateChatRelayMessage(msg, session) {
 
   return false;
 }
+
+bot.on('pre_checkout_query', (query) => {
+  bot.answerPreCheckoutQuery(query.id, true).catch((error) => {
+    console.error('Pre-checkout error:', error.message || error);
+  });
+});
+
+bot.on('successful_payment', async (msg) => {
+  const userId = msg.from?.id;
+  const payment = msg.successful_payment;
+  if (!userId || !payment) {
+    return;
+  }
+  const session = getSession(userId);
+  if (!session) {
+    return;
+  }
+  try {
+    const result = premiumService.applySuccessfulPayment({ userId, payment, session });
+    if (!result.ok || result.duplicate || !result.premium) {
+      if (result.ok && !result.premium && !result.duplicate) {
+        await bot.sendMessage(msg.chat.id, '💛 Дякуємо за підтримку!');
+      }
+      return;
+    }
+    const untilText = formatIsoDate(result.premiumUntil);
+    await bot.sendMessage(
+      msg.chat.id,
+      `✅ Premium активовано на 30 днів.\nДіє до: <b>${untilText}</b>`,
+      { parse_mode: 'HTML' }
+    );
+  } catch (error) {
+    console.error('Stars payment error:', error.message || error);
+  }
+});
 
 bot.on('message', async (msg) => {
   const chatId = msg.chat.id;
@@ -1615,6 +1667,9 @@ bot.on('message', async (msg) => {
     }
 
     referralService.getOrCreateReferralCode(userId, session);
+    if (session.referralEligible) {
+      analyticsService.trackEvent(userId, 'registration', { class: classNum });
+    }
     const pendingDuelCode = session.pendingDuelCode;
     if (pendingDuelCode) {
       session.pendingDuelCode = null;
@@ -1640,6 +1695,15 @@ bot.on('message', async (msg) => {
   }
 
   if (examHandler.handleExamMessage(bot, chatId, userId, text, session, userStates, config, saveSession)) {
+    return;
+  }
+
+  if (donationHandler.isDonateMenuText(text) || /^\/donate(?:@\w+)?$/.test(text)) {
+    if (session.step !== 'completed') {
+      bot.sendMessage(chatId, 'Спочатку заверши реєстрацію через /start');
+      return;
+    }
+    await donationHandler.showDonationMenu(bot, chatId);
     return;
   }
 
@@ -2064,6 +2128,7 @@ async function startBot() {
     { command: 'my_exams', description: 'Мої майбутні контрольні' },
     { command: 'duel', description: 'Дуель знань — пошук, друг по ID або код' },
     { command: 'premium', description: 'Статус Premium (фото та голос)' },
+    { command: 'donate', description: 'Підтримати проєкт' },
     { command: 'shop', description: 'Магазин — картки, підказки та косметика за монети' },
     { command: 'quests', description: 'Твої квести та прогрес' },
     { command: 'referral', description: 'Реферальна програма — запроси друга' },

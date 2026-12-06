@@ -52,10 +52,13 @@ module.exports = {
     // Shop products: id, label, days, cost (XP)
     products: [
       { id: 'premium_7', label: 'Premium — 7 днів', days: 7, cost: 2000 },
-      { id: 'premium_30', label: 'Premium — 30 днів', days: 30, cost: 9000 },
-      { id: 'premium_donation', label: 'Premium — 30 днів (донат)', days: 30, cost: 0, donation: true },
+      { id: 'premium_30', label: 'Premium — 30 днів', days: 30, cost: 0, stars: true },
+      { id: 'premium_donation', label: 'Підтримати проєкт', days: 0, cost: 0, donation: true },
     ],
-    donationUrl: process.env.PREMIUM_DONATION_URL || 'https://t.me/SchoolmateSupport',
+    starsPrice: Number(process.env.PREMIUM_STARS_PRICE) > 0 ? Number(process.env.PREMIUM_STARS_PRICE) : 100,
+    donationStarsPrice: Number(process.env.DONATION_STARS_PRICE) > 0 ? Number(process.env.DONATION_STARS_PRICE) : 50,
+    donationUrl: process.env.DONATION_URL || process.env.PREMIUM_DONATION_URL || 'https://t.me/SchoolmateSupport',
+    donationCardText: process.env.DONATION_CARD_TEXT || '',
   },
 
   referral: {
@@ -155,6 +158,7 @@ module.exports = {
       { id: 'cards', emoji: '🃏', title: 'Картки' },
       { id: 'hints', emoji: '💡', title: 'Підказки в тестах' },
       { id: 'custom', emoji: '✨', title: 'Кастомізація' },
+      { id: 'premium', emoji: '⭐', title: 'Пробний Premium' },
     ],
     cardCatalog: {
       math_star: { title: '⭐ Math Star', rarity: 'звичайна', emoji: '⭐' },
@@ -214,6 +218,14 @@ module.exports = {
         type: 'emoji_pack',
         packId: 'fire_mood',
         profileBadge: '🔥💪',
+      },
+      {
+        id: 'premium_trial',
+        category: 'premium',
+        label: 'Пробний Premium (1–3 дні)',
+        cost: 250,
+        type: 'premium_days',
+        days: 3,
       },
       {
         id: 'sticker_schoolmate',
@@ -295,7 +307,7 @@ module.exports = {
     quizHintUsed: '💡 <b>Підказка:</b> прибрано 2 хибні варіанти. Обери відповідь 👇',
     quizHintNoTokens: '❌ Немає підказок. Купи в «🛒 Магазин XP» → «💡 Підказки в тестах».',
     xpShopIntro:
-      '🛒 <b>Магазин</b>\n\nБаланс: <b>{balance} 🪙</b>\n\nКартки, підказки, бейджі та стікери купуються за <b>монети</b>. Навчальний XP не списується.\n\n🃏 <b>Картки</b> — колекційні картки SchoolMate\n💡 <b>Підказки</b> — у тестах прибирають 2 хибні варіанти\n✨ <b>Кастомізація</b> — бейджі в профілі та фірмові стікери\n\nОбери категорію 👇',
+      '🛒 <b>Магазин</b>\n\nБаланс: <b>{balance} 🪙</b>\n\nКартки, підказки, бейджі, стікери і пробний Premium купуються за <b>монети</b>. Навчальний XP не списується.\n\n🃏 <b>Картки</b> — колекційні картки SchoolMate\n💡 <b>Підказки</b> — у тестах прибирають 2 хибні варіанти\n✨ <b>Кастомізація</b> — бейджі в профілі та фірмові стікери\n⭐ <b>Пробний Premium (1–3 дні)</b> — короткий доступ за монети\n\nОбери категорію 👇',
     xpShopCategory: '🛒 <b>{title}</b>\n\nБаланс: <b>{balance} 🪙</b>\n\nОбери товар:',
     xpShopConfirm: '🛒 <b>{label}</b>\n\nЦіна: <b>{cost} монет</b>\nТвій баланс: <b>{balance} 🪙</b>\n\nПідтвердити покупку?',
     xpShopSuccess: '✅ Куплено: <b>{label}</b>\n\nНовий баланс: <b>{balance} 🪙</b>',

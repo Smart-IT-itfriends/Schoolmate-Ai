@@ -1,0 +1,11 @@
+node_modules
+.git
+.env
+npm-debug.log
+data/*.json
+data/*.log
+!data/*.example.json
+!data/ranks.json
+!data/quests.json
+!data/animation_assets.json
+!data/seed_duel_questions.json

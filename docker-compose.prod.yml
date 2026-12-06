@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: schoolmate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: schoolmate
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  bot:
+    build: .
+    restart: always
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://schoolmate:${POSTGRES_PASSWORD}@db:5432/schoolmate
+    depends_on:
+      - db
+    volumes:
+      - botdata:/app/data
+
+volumes:
+  pgdata:
+  botdata:

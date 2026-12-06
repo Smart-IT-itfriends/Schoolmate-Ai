@@ -81,12 +81,17 @@ function mirrorTransaction(entry) {
         JSON.stringify(entry.meta || {}),
       ]
     ))
-    .then(() => db.query(
-      `INSERT INTO users (id, coins)
-       VALUES ($1, $2)
-       ON CONFLICT (id) DO UPDATE SET coins = EXCLUDED.coins, updated_at = NOW()`,
-      [entry.userId, entry.balanceAfter]
-    ))
+    .then(() => {
+      if (entry.currency !== 'coins') {
+        return null;
+      }
+      return db.query(
+        `INSERT INTO users (id, coins)
+         VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET coins = EXCLUDED.coins, updated_at = NOW()`,
+        [entry.userId, entry.balanceAfter]
+      );
+    })
     .catch((error) => {
       console.error('Failed to mirror coin transaction:', error.message);
     });

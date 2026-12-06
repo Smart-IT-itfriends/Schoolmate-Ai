@@ -94,7 +94,8 @@ function buildBreakKeyboard(access) {
 const serviceKeyboard = {
   reply_markup: {
     keyboard: [
-      ['⚙️ Допомога', '💬 Підтримка / Запитання', '🔄 Перереєструватися'],
+      ['⚙️ Допомога', '💬 Підтримка / Запитання', '💛 Підтримати проєкт'],
+      ['🔄 Перереєструватися'],
       ['⬅️ Назад'],
     ],
     resize_keyboard: true,

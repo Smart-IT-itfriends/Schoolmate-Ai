@@ -308,6 +308,7 @@ function applyDuelResultToUser(userId, outcome, config) {
     meta: { outcome },
   });
   userService.saveSession(userId, session, { levelBefore: granted.xpResult?.oldLevel });
+  require('../services/analyticsService').trackEvent(userId, 'duel_finished', { outcome });
 }
 
 async function showDuelMenu(bot, chatId, userId, session, config) {

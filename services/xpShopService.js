@@ -1,6 +1,7 @@
 const config = require('../config');
 const userService = require('./userService');
 const economyService = require('./economyService');
+const premiumService = require('./premiumService');
 
 const locks = new Map();
 
@@ -161,6 +162,14 @@ function applyProductGrant(session, product) {
     }
     session.xpShop.activeEmojiPack = product.packId;
     granted.emojiPack = product.packId;
+    return granted;
+  }
+
+  if (product.type === 'premium_days') {
+    const days = product.days || 3;
+    session.premiumUntil = premiumService.extendPremiumUntil(session.premiumUntil, days);
+    granted.premiumDays = days;
+    granted.premiumUntil = session.premiumUntil;
     return granted;
   }
 
