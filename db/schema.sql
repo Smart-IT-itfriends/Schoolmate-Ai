@@ -18,3 +18,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS duel_questions_natural_idx
 
 CREATE INDEX IF NOT EXISTS duel_questions_lookup_idx
   ON duel_questions (subject, grade, is_nmt);
+
+-- Кеш шкільних пояснень і шпаргалок. Повтор тієї самої теми не викликає Gemini.
+
+CREATE TABLE IF NOT EXISTS ai_cache (
+  id TEXT PRIMARY KEY,
+  grade INTEGER NOT NULL,
+  subject TEXT NOT NULL,
+  normalized_topic TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  response TEXT NOT NULL,
+  hits_count INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ai_cache_lookup_idx
+  ON ai_cache (grade, subject, normalized_topic, content_type);
+
+-- Денні ліміти AI: Free 10 текстів, Premium 100 текстів і медіа.
+
+CREATE TABLE IF NOT EXISTS ai_daily_usage (
+  user_id TEXT NOT NULL,
+  usage_date DATE NOT NULL,
+  text_count INTEGER NOT NULL DEFAULT 0,
+  media_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, usage_date)
+);

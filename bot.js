@@ -1321,6 +1321,11 @@ bot.on('callback_query', async (query) => {
 
       await bot.answerCallbackQuery(query.id);
 
+      if (action === 'open') {
+        showPremiumInfo(query.message.chat.id, query.from.id, session);
+        return;
+      }
+
       if (action === 'show_buy' && productId) {
         const products = premiumService.getProducts();
         const product = products.find((p) => p.id === productId);
@@ -1954,11 +1959,17 @@ bot.on('message', async (msg) => {
     return;
   }
 
-  if (userStates[chatId] === 'explaining_topic') {
-    session.totalAiRequests = (session.totalAiRequests || 0) + 1;
-    userService.recordTopicExplained(session);
-    const explained = await explainHandler.handleExplainTopic(bot, chatId, text, session);
-    if (explained) {
+  if (explainHandler.isExplainState(userStates[chatId])) {
+    const explained = await explainHandler.handleExplainTopic(bot, chatId, text, session, {
+      userId,
+      userStates,
+      config,
+    });
+    if (explained?.calledAi) {
+      session.totalAiRequests = (session.totalAiRequests || 0) + 1;
+    }
+    if (explained?.reward) {
+      userService.recordTopicExplained(session);
       const xp = Number(config.economy?.explainTopicXp ?? 10);
       const coins = Number(config.economy?.explainTopicCoins ?? 10);
       const granted = economyService.grantLearningReward(userId, session, {
@@ -1970,12 +1981,12 @@ bot.on('message', async (msg) => {
       bot.sendMessage(
         chatId,
         `⭐ <b>+${xp} XP</b> · 🪙 <b>+${coins} монет</b> за розбір теми.`,
-        { parse_mode: 'HTML', ...getActionKeyboard(session) }
+        { parse_mode: 'HTML', ...explainHandler.explainReplyKeyboard(session) }
       );
-    } else {
+      questHandler.applyQuestTrigger(bot, chatId, userId, 'explain_topic', session, saveSession);
+    } else if (explained?.calledAi) {
       saveSession(userId, session);
     }
-    questHandler.applyQuestTrigger(bot, chatId, userId, 'explain_topic', session, saveSession);
     return;
   }
 

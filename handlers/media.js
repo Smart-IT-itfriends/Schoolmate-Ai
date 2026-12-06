@@ -2,6 +2,7 @@ const { getActionKeyboard } = require('../keyboards');
 const { askAIWithMedia, synthesizeSpeech, AIServiceError } = require('../services/aiService');
 const { downloadTelegramFile, guessMimeFromPath } = require('../services/telegramFiles');
 const premiumService = require('../services/premiumService');
+const aiQuotaService = require('../services/aiQuotaService');
 
 const FOREIGN_SUBJECTS = [
   'Англійська мова',
@@ -186,6 +187,19 @@ async function analyzeMediaBuffer({
     await bot.sendMessage(chatId, config.messages.premiumMediaTooLarge, {
       parse_mode: 'HTML',
       ...getActionKeyboard(session),
+    });
+    return;
+  }
+
+  const mediaQuota = aiQuotaService.consumeMedia({
+    userId,
+    isPremium: premiumService.isPremium(session, userId),
+    config,
+  });
+  if (!mediaQuota.allowed) {
+    await bot.sendMessage(chatId, mediaQuota.message, {
+      parse_mode: 'HTML',
+      ...(mediaQuota.keyboard || getActionKeyboard(session)),
     });
     return;
   }

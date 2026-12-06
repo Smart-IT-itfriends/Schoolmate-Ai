@@ -1,6 +1,9 @@
 const { askAI } = require('../services/aiService');
 const rankService = require('../services/rankService');
 const userService = require('../services/userService');
+const aiCacheService = require('../services/aiCacheService');
+const aiQuotaService = require('../services/aiQuotaService');
+const premiumService = require('../services/premiumService');
 const { backKeyboard, getActionKeyboard } = require('../keyboards');
 
 const TELEGRAM_TEXT_LIMIT = 4096;
@@ -212,6 +215,47 @@ async function handleCheatsheetTopic(topic, subject, session, config) {
   return compactCheatsheetText(raw, config);
 }
 
+async function resolveCheatsheetContent(topic, subject, session, config, userId, hooks = {}) {
+  const grade = Number(session?.class) || Number(session?.grade) || 0;
+  const cached = aiCacheService.lookup({
+    grade,
+    subject,
+    topic,
+    contentType: 'cheatsheet',
+  });
+  if (cached?.response) {
+    return { text: cached.response, fromCache: true };
+  }
+
+  const quota = aiQuotaService.consumeText({
+    userId,
+    isPremium: premiumService.isPremium(session, userId),
+    config,
+  });
+  if (!quota.allowed) {
+    return { limited: true, quota };
+  }
+
+  if (typeof hooks.beforeGenerate === 'function') {
+    await hooks.beforeGenerate();
+  }
+
+  try {
+    const text = await handleCheatsheetTopic(topic, subject, session, config);
+    aiCacheService.store({
+      grade,
+      subject,
+      topic,
+      contentType: 'cheatsheet',
+      response: text,
+    });
+    return { text, fromCache: false };
+  } catch (error) {
+    aiQuotaService.refundText({ userId, config });
+    throw error;
+  }
+}
+
 async function finishCheatsheetCreation(bot, chatId, userId, session, userStates, config, saveSession, topicText) {
   const cost = getCost(config);
   const draft = session.cheatsheetDraft || {};
@@ -237,9 +281,41 @@ async function finishCheatsheetCreation(bot, chatId, userId, session, userStates
     return;
   }
 
+  let resolved;
   try {
-    await bot.sendMessage(chatId, config.messages.cheatsheetGenerating, { parse_mode: 'HTML' });
-    const cheatsheetContent = await handleCheatsheetTopic(topic, subject, session, config);
+    resolved = await resolveCheatsheetContent(topic, subject, session, config, userId, {
+      beforeGenerate: () => bot.sendMessage(chatId, config.messages.cheatsheetGenerating, { parse_mode: 'HTML' }),
+    });
+  } catch (error) {
+    userStates[chatId] = 'subject_selected';
+    delete session.cheatsheetDraft;
+    saveSession(userId, session);
+    console.error('Cheatsheet creation error:', error);
+    await bot.sendMessage(chatId, config.messages.cheatsheetGenerateError || 'Не вдалося створити шпаргалку.', {
+      parse_mode: 'HTML',
+      ...getActionKeyboard(session),
+    });
+    return;
+  }
+
+  if (resolved.limited) {
+    delete session.cheatsheetDraft;
+    userStates[chatId] = 'subject_selected';
+    saveSession(userId, session);
+    await bot.sendMessage(chatId, resolved.quota.message, {
+      parse_mode: 'HTML',
+      ...(resolved.quota.keyboard || {}),
+    });
+    return;
+  }
+
+  try {
+    if (resolved.fromCache) {
+      await bot.sendMessage(chatId, config.messages.explainCached || '⚡ Відповідь із бази знань', {
+        parse_mode: 'HTML',
+      });
+    }
+    const cheatsheetContent = resolved.text;
     const oldLevel = session.level || rankService.calculateLevel(session.xp || 0, config).currentLevel;
     rankService.applyXpChange(session, -cost, config);
     userService.recordCheatsheetCreated(session);

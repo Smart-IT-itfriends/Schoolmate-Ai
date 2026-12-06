@@ -174,8 +174,48 @@ async function synthesizeSpeech(text, voiceName = 'Kore') {
   }
 }
 
+/**
+ * Multi-turn school dialogue. `messages` are { role: 'user'|'model', text }.
+ */
+async function askAIConversation(messages) {
+  const contents = (Array.isArray(messages) ? messages : [])
+    .filter((message) => message && String(message.text || '').trim())
+    .map((message) => ({
+      role: message.role === 'model' ? 'model' : 'user',
+      parts: [{ text: String(message.text).trim() }],
+    }));
+
+  if (!contents.length) {
+    throw new AIServiceError('Prompt має бути непорожнім рядком.', 'AI_INVALID_PROMPT');
+  }
+  if (contents[0].role !== 'user') {
+    contents.unshift({ role: 'user', parts: [{ text: 'Продовж пояснення для школяра.' }] });
+  }
+
+  try {
+    const ai = createClient();
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents,
+    });
+    const text = extractText(response);
+    if (!text) {
+      console.error('Gemini returned an empty or invalid response.');
+      throw new AIServiceError(CONTROLLED_ERROR_MESSAGE, 'AI_EMPTY_RESPONSE');
+    }
+    return text;
+  } catch (error) {
+    if (error instanceof AIServiceError) {
+      throw error;
+    }
+    console.error('Gemini API error:', error);
+    throw new AIServiceError(CONTROLLED_ERROR_MESSAGE);
+  }
+}
+
 module.exports = {
   askAI,
+  askAIConversation,
   askAIWithMedia,
   synthesizeSpeech,
   AIServiceError,

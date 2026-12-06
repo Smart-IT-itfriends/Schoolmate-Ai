@@ -73,6 +73,10 @@ web_modules/
 # Питання, які дуель дописала з Gemini під час гри
 data/duel_questions_runtime.json
 
+# Локальний кеш пояснень і лічильник денних AI-запитів
+data/ai_cache.json
+data/ai_daily_usage.json
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache
