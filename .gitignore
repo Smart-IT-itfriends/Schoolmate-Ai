@@ -77,6 +77,17 @@ data/duel_questions_runtime.json
 data/ai_cache.json
 data/ai_daily_usage.json
 
+# Користувацькі дані. У репозиторії лишаються лише *.example.json і статичні довідники.
+data/users.json
+data/global_chat.json
+data/private_chats.json
+data/duels.json
+data/support.json
+data/exams.json
+data/user_quests.json
+data/transactions.json
+data/admin_audit.log
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

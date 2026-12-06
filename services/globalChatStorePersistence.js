@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const CHAT_FILE = path.join(__dirname, '..', 'data', 'global_chat.json');
+const CHAT_FILE = process.env.GLOBAL_CHAT_FILE || path.join(__dirname, '..', 'data', 'global_chat.json');
 
 function emptyStore() {
   return {
@@ -26,6 +26,7 @@ function loadStore() {
 }
 
 function saveStore(store) {
+  fs.mkdirSync(path.dirname(CHAT_FILE), { recursive: true });
   fs.writeFileSync(CHAT_FILE, JSON.stringify(store, null, 2), 'utf8');
 }
 

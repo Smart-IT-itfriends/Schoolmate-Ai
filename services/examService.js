@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const EXAMS_FILE = path.join(__dirname, '..', 'data', 'exams.json');
+const EXAMS_FILE = process.env.EXAMS_FILE || path.join(__dirname, '..', 'data', 'exams.json');
 
 function loadData() {
   try {
@@ -15,6 +15,7 @@ function loadData() {
 }
 
 function saveData(data) {
+  fs.mkdirSync(path.dirname(EXAMS_FILE), { recursive: true });
   fs.writeFileSync(EXAMS_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 

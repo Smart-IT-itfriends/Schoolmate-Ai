@@ -12,20 +12,17 @@ function normalizeUsername(username) {
 }
 
 function isAdminUser(user) {
-  if (!user) return false;
-
-  const username = normalizeUsername(user.username);
-  const allowedUsernames = (config.admin.usernames || []).map(normalizeUsername);
-  if (username && allowedUsernames.includes(username)) {
-    return true;
+  if (!user || user.id === undefined || user.id === null || String(user.id).trim() === '') {
+    return false;
   }
 
-  const allowedIds = (config.admin.allowedIds || []).map((id) => String(id).trim());
-  if (allowedIds.includes(String(user.id))) {
-    return true;
+  const id = String(user.id).trim();
+  if (!/^[0-9]+$/.test(id)) {
+    return false;
   }
 
-  return false;
+  const allowedIds = (config.admin.allowedIds || []).map((item) => String(item).trim());
+  return allowedIds.includes(id);
 }
 
 function getUserByIdentifier(identifier) {

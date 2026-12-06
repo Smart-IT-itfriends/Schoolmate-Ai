@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const DUELS_FILE = path.join(__dirname, '..', 'data', 'duels.json');
+const DUELS_FILE = process.env.DUELS_FILE || path.join(__dirname, '..', 'data', 'duels.json');
 
 function emptyStore() {
   return {
@@ -27,6 +27,7 @@ function loadStore() {
 }
 
 function saveStore(store) {
+  fs.mkdirSync(path.dirname(DUELS_FILE), { recursive: true });
   fs.writeFileSync(DUELS_FILE, JSON.stringify(store, null, 2), 'utf8');
 }
 

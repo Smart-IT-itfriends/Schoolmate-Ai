@@ -4,7 +4,7 @@ const config = require('../config');
 const economyService = require('./economyService');
 
 const QUESTS_FILE = path.join(__dirname, '..', 'data', 'quests.json');
-const USER_QUESTS_FILE = path.join(__dirname, '..', 'data', 'user_quests.json');
+const USER_QUESTS_FILE = process.env.USER_QUESTS_FILE || path.join(__dirname, '..', 'data', 'user_quests.json');
 
 function loadQuests() {
   try {
@@ -25,6 +25,7 @@ function loadUserQuestsData() {
 }
 
 function saveUserQuestsData(data) {
+  fs.mkdirSync(path.dirname(USER_QUESTS_FILE), { recursive: true });
   fs.writeFileSync(USER_QUESTS_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 

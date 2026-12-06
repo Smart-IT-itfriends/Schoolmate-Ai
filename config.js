@@ -1,4 +1,12 @@
 ﻿// Configuration for Schoolmate-Ai Bot
+
+function parseAdminIds(raw) {
+  return String(raw || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => /^[0-9]+$/.test(id));
+}
+
 module.exports = {
   // Replace with your Telegram Bot Token from BotFather
   TELEGRAM_TOKEN: process.env.TELEGRAM_TOKEN || 'YOUR_BOT_TOKEN_HERE',
@@ -72,8 +80,7 @@ module.exports = {
   },
 
   admin: {
-    usernames: ['max_misiura', 'shahed1ch', 'belyaev_mark', 'reim2444', 'itiredbro'],
-    allowedIds: [],
+    allowedIds: parseAdminIds(process.env.ADMIN_IDS),
     auditLogFile: 'data/admin_audit.log',
     activeMinutes: 15,
   },

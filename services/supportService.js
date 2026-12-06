@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const SUPPORT_FILE = path.join(__dirname, '..', 'data', 'support.json');
+const SUPPORT_FILE = process.env.SUPPORT_FILE || path.join(__dirname, '..', 'data', 'support.json');
 const MAX_HISTORY_MESSAGES = 10;
 
 function emptyStore() {
@@ -26,6 +26,7 @@ function loadStore() {
 }
 
 function saveStore(store) {
+  fs.mkdirSync(path.dirname(SUPPORT_FILE), { recursive: true });
   fs.writeFileSync(SUPPORT_FILE, JSON.stringify(store, null, 2), 'utf8');
 }
 

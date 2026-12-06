@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const STORE_FILE = path.join(__dirname, '..', 'data', 'private_chats.json');
+const STORE_FILE = process.env.PRIVATE_CHATS_FILE || path.join(__dirname, '..', 'data', 'private_chats.json');
 
 function emptyStore() {
   return {
@@ -29,6 +29,7 @@ function loadStore() {
 }
 
 function saveStore(store) {
+  fs.mkdirSync(path.dirname(STORE_FILE), { recursive: true });
   fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), 'utf8');
 }
 
